@@ -1234,6 +1234,13 @@ function App() {
       .requestFullscreen?.()
       .catch(() => {});
   }
+  // The song bar opens the song with its Up next list; the expand buttons are
+  // for full screen.
+  function openSong() {
+    if (!t.id) return search.current?.focus();
+    leaveArtwork();N(false);M("");
+    setQueueTab("Up next");
+  }
   function leaveArtwork() {
     XF(false);
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
@@ -1902,7 +1909,7 @@ function App() {
       </section>
       <footer className={stereo?"stereo-footer":""}>
         <div className="now">
-          <button className="track" onClick={expandArtwork}>
+          <button className="track" title="Show song and up next" onClick={openSong}>
             <img src={visibleArt} onError={(e) => retryArtwork(e.currentTarget, t)} />
             <span>
               {t.title}

@@ -3,15 +3,55 @@ import * as T from "three";
 import { fallbackFor } from "./audio";
 
 // One WebGL context for all the fabric panels, including the album grid.
-let renderer, scene, camera, mesh, frame;
+let renderer, scene, camera, mesh, frame, lostAt;
 const panels = new Set();
-function setup() {
-  if (renderer) return;
+function connect() {
   renderer = new T.WebGLRenderer({
     alpha: true,
     antialias: true,
     preserveDrawingBuffer: true,
   });
+}
+// The plain cover stays visible until a flag is really on screen.
+function showFlag(panel, on) {
+  panel.canvas.style.opacity = on ? 1 : 0;
+  panel.canvas.previousElementSibling.style.visibility = on ? "hidden" : "visible";
+}
+// Phones drop WebGL when an app goes to the background or memory runs low.
+// Every flag would be blank: show the covers, wait for the browser to restore
+// it, and start a new context if that takes too long.
+function contextLost(ms) {
+  if (!renderer.getContext().isContextLost()) {
+    lostAt = undefined;
+    return false;
+  }
+  if (lostAt === undefined) {
+    lostAt = ms;
+    for (const panel of panels) {
+      panel.drawn = false;
+      showFlag(panel, false);
+    }
+  } else if (ms - lostAt > 3000) {
+    lostAt = ms;
+    try {
+      const old = renderer;
+      connect();
+      old.dispose();
+    } catch {
+      // No graphics available right now: the covers stay, and we try again.
+    }
+  }
+  return true;
+}
+// Some graphics drivers draw nothing without reporting an error.
+function blank(canvas) {
+  const gl = renderer.getContext(), pixel = new Uint8Array(4);
+  gl.readPixels(canvas.width >> 1, canvas.height >> 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+  return pixel[3] === 0;
+}
+function setup() {
+  if (renderer) return;
+  connect();
   scene = new T.Scene();
   camera = new T.OrthographicCamera(-1, 1, 1.25, -1.25, 0.1, 10);
   camera.position.z = 4;
@@ -71,6 +111,8 @@ function setup() {
   scene.add(mesh);
 }
 function draw(ms) {
+  if (panels.size) frame = requestAnimationFrame(draw);
+  if (contextLost(ms)) return;
   for (const panel of panels) {
     if (!panel.visible || !panel.map || ms - panel.last < panel.interval)
       continue;
@@ -84,13 +126,15 @@ function draw(ms) {
     if (renderer.domElement.width !== canvas.width)
       renderer.setSize(canvas.width, canvas.height, false);
     renderer.render(scene, camera);
+    if (!panel.drawn && blank(canvas)) continue;
     const ctx = canvas.getContext("2d");
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(renderer.domElement, 0, 0);
-    canvas.style.opacity = 1;
-    canvas.previousElementSibling.style.visibility = "hidden";
+    if (!panel.drawn) {
+      panel.drawn = true;
+      showFlag(panel, true);
+    }
   }
-  if (panels.size) frame = requestAnimationFrame(draw);
 }
 export default function Flag({
   track,
@@ -100,6 +144,8 @@ export default function Flag({
 }) {
   const canvas = useRef();
   const [fallback, useFallback] = useState(false);
+  // Phones: enough detail for the screen, with far less graphics memory.
+  const [size] = useState(() => (!large ? 400 : Math.min(screen.width, screen.height) < 600 ? 720 : 1080));
   useEffect(() => {
     if (!active || !canvas.current) return;
     try {
@@ -150,8 +196,7 @@ export default function Flag({
         load,
       );
     }
-    el.style.opacity = 0;
-    el.previousElementSibling.style.visibility = "visible";
+    showFlag(panel, false);
     panels.add(panel);
     load();
     if (panels.size === 1) frame = requestAnimationFrame(draw);
@@ -159,8 +204,7 @@ export default function Flag({
       observer.disconnect();
       panels.delete(panel);
       panel.map?.dispose();
-      el.style.opacity = 0;
-      el.previousElementSibling.style.visibility = "visible";
+      showFlag(panel, false);
       if (!panels.size) cancelAnimationFrame(frame);
     };
   }, [src, active, large, track.id]);
@@ -173,8 +217,8 @@ export default function Flag({
       />
       <canvas
         ref={canvas}
-        width={large ? 1080 : 400}
-        height={large ? 1350 : 500}
+        width={size}
+        height={size * 1.25}
         aria-hidden="true"
       />
     </span>
