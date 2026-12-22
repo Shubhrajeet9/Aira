@@ -1296,10 +1296,12 @@ function App() {
       .requestFullscreen?.()
       .catch(() => {});
   }
-  // The song bar opens the song with its Up next list; the expand buttons are
-  // for full screen.
+  // On phones the song bar opens full screen with the music controls. On larger
+  // screens it opens the song with its Up next list, and Expand is full screen.
+  const phone = matchMedia("(pointer: coarse) and (max-width: 740px), (pointer: coarse) and (max-height: 520px)").matches;
   function openSong() {
     if (!t.id) return search.current?.focus();
+    if (phone) return expandArtwork();
     leaveArtwork();M("");
     setQueueTab("Up next");
   }
@@ -1552,6 +1554,11 @@ function App() {
                 </div>
                 {progress}
                 {controls}
+                {phone && <div className="full-more">
+                  <button onClick={()=>{leaveArtwork();showLyrics(false);A(false);setQueueTab("Up next")}}><ListMusic/>Up next</button>
+                  <button onClick={()=>{leaveArtwork();showFor(t,true)}}><MicVocal/>Lyrics</button>
+                  <button onClick={()=>{leaveArtwork();showFor(t,"guitar")}}><Guitar/>Chords</button>
+                </div>}
               </div>
             </div>
           ) : home && !coverHome ? (
@@ -1921,9 +1928,10 @@ function App() {
           )}
         </main>
       </section>
-      {!full && <footer className={stereo?"stereo-footer":""}>
+      {!full && <footer className={(stereo?"stereo-footer":"") + (phone?" on-phone":"")}
+        onClick={e=>{if(phone && !stereo && !e.target.closest("button, input"))openSong()}}>
         <div className="now">
-          <button className="track" title="Show song and up next" onClick={openSong}>
+          <button className="track" title={phone ? "Open full screen" : "Show song and up next"} onClick={openSong}>
             <img src={visibleArt} onError={(e) => retryArtwork(e.currentTarget, t)} />
             <span>
               {t.title}

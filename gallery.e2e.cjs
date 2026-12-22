@@ -68,6 +68,11 @@ async function bar(name) {
     const songBar = page.locator("footer .track").first(), list = page.locator(".listening .queue-body .row").first();
     const opens = async (from) => {
       await songBar.click();
+      if (name === "phone") { // full screen first; Up next is one tap further
+        await page.locator(".full-player").waitFor();
+        await page.locator(".full-more").getByRole("button", { name: "Up next", exact: true }).click();
+        await page.waitForFunction(() => !document.fullscreenElement);
+      }
       await list.waitFor();
       await page.locator(".record-view").waitFor();
       assert.equal(await page.evaluate(() => !!document.fullscreenElement), false, from + ": not full screen");

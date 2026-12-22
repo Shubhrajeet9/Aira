@@ -3,8 +3,9 @@
 const { chromium } = require("playwright"), assert = require("node:assert/strict");
 const songs = [1, 2, 3].map((n) => ({ id: "wav" + n, title: "Song " + n + " (From \"A Film With A Long Name\")", artist: "Shashwat Sachdev, Arijit Singh, Armaan Khan, Irshad Kamil, Shreya Ghoshal", src: `/${n}.wav`, cover: `/${n}.jpg`, duration: 40 }));
 const sizes = { laptop: [1440, 900], small: [1280, 660], tablet: [820, 1180], phone: [390, 844], sideways: [844, 390] };
+const touch = ["phone", "sideways"];
 async function run(b, name, [width, height]) {
-  const p = await b.newPage({ viewport: { width, height } }), errors = [];
+  const p = await b.newPage({ viewport: { width, height }, hasTouch: touch.includes(name), isMobile: touch.includes(name) }), errors = [];
   p.setDefaultTimeout(9000);
   p.on("pageerror", (e) => errors.push(e.message));
   await require("./fixture-audio.cjs")(p);
@@ -14,8 +15,21 @@ async function run(b, name, [width, height]) {
   await p.locator(".stage-play").click();
   const at = async () => Number(await p.getByLabel("Seek").inputValue());
   await p.waitForFunction(() => Number(document.querySelector("[aria-label=Seek]")?.value) > 0.3);
-  if (width > 740) await p.locator("footer").getByRole("button", { name: "Expand", exact: true }).click();
-  else { await p.locator("footer .track").click(); await p.getByLabel("Expand cover").click(); }
+  // Phones: a tap anywhere on the song bar, even on its progress line. Others: Expand.
+  const bar = await p.locator("footer").boundingBox(), expand = p.locator("footer").getByRole("button", { name: "Expand", exact: true });
+  const open = [() => p.locator("footer .track").click()];
+  if (name === "phone") open.push(() => p.touchscreen.tap(bar.x + bar.width * 0.5, bar.y + bar.height - 2));
+  if (!touch.includes(name)) {
+    await open[0]();
+    await p.locator(".listening").waitFor();
+    assert.equal(await p.locator(".full-player").count(), 0, name + ": the song bar opens Up next");
+    open.splice(0, 1, () => expand.click());
+  }
+  for (const go of open) {
+    await go();
+    await p.locator(".full-player").waitFor();
+    if (go !== open.at(-1)) { await p.getByLabel("Close full screen").click(); await p.locator("footer").waitFor(); }
+  }
   const full = p.locator(".full-player"), press = (label) => full.getByRole("button", { name: label, exact: true }).click();
   for (const look of ["Cards", "Flags"]) {
     await p.getByRole("button", { name: look, exact: true }).click();
@@ -42,6 +56,15 @@ async function run(b, name, [width, height]) {
   await press("Like"); await full.getByRole("button", { name: "Unlike" }).waitFor();
   await p.getByLabel("Close full screen").click(); await p.locator("footer").waitFor();
   assert.equal(await p.getByLabel("Seek").count(), 1);
+  if (touch.includes(name)) for (const [button, view] of [["Up next", ".queue-body"], ["Lyrics", ".lyrics-view"], ["Chords", ".guitar-panel"]]) {
+    await p.locator("footer .track").click();
+    await full.getByRole("button", { name: button, exact: true }).click();
+    await p.locator(view).first().waitFor();
+    assert.equal(await full.count(), 0);
+    await p.locator("footer .track").click(); // and back to full screen from there
+    await full.waitFor();
+    await p.getByLabel("Close full screen").click();
+  }
   assert.deepEqual(errors, []);
   console.log("ok  ", name);
   await p.close();
