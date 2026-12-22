@@ -7,6 +7,7 @@ const sizes = { phone: { ...pixel, deviceScaleFactor: 1 }, desktop: { viewport: 
 const launch = () => chromium.launch({ channel: process.env.BROWSER || "msedge", args: ["--mute-audio", "--autoplay-policy=no-user-gesture-required", "--ignore-gpu-blocklist"] });
 // The middle card: is a flag or the plain cover showing?
 const middle = () => {
+  if (!document.querySelector(".gallery .fabric")) return "loading";
   const mid = innerWidth / 2 + (document.querySelector(".gallery").getBoundingClientRect().x) / 2;
   const f = [...document.querySelectorAll(".gallery .fabric")].sort((a, b) => { const d = (e) => { const r = e.getBoundingClientRect(); return Math.abs(r.x + r.width / 2 - mid); }; return d(a) - d(b); })[0];
   const c = f.querySelector("canvas"), i = f.querySelector("img");
