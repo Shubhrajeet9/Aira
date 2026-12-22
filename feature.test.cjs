@@ -1,7 +1,7 @@
 const { chromium } = require("playwright");
 (async () => {
   const b = await chromium.launch({
-    channel: "msedge",
+    channel:process.env.BROWSER||'msedge',
     args: ["--mute-audio"],
   });
   try {
@@ -11,7 +11,7 @@ const { chromium } = require("playwright");
     p.on("console", (m) => {
       if (m.type() === "error") console.log(m.text().slice(0, 240));
     });
-    await p.goto("http://localhost:5187");
+    await p.goto((process.env.ORIGIN||'http://localhost:5187'));
     const click = (name) =>
       p.getByRole("button", { name, exact: true }).first().click();
     await click("Flags");

@@ -7,9 +7,7 @@
 const { chromium, devices } = require("playwright"), assert = require("node:assert/strict");
 const origin = process.argv[2] || "http://aria.localhost:5199";
 async function setHidden(page, on) {
-  const menu = page.getByRole("button", { name: "Settings", exact: true }).first();
-  if (!(await menu.isVisible()) || page.viewportSize().width < 760) await page.locator("header button").first().click();
-  await menu.click();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
   const toggle = page.getByRole("switch", { name: "Hide the YouTube player" });
   await toggle.scrollIntoViewIfNeeded();
   assert.equal(await toggle.isChecked(), !on, "setting before the change");

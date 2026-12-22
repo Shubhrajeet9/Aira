@@ -2,7 +2,7 @@ const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
 
 (async()=>{
-  const browser=await chromium.launch({channel:"msedge",args:["--mute-audio"]});
+  const browser=await chromium.launch({channel:process.env.BROWSER||'msedge',args:["--mute-audio"]});
   try {
     const page=await browser.newPage({viewport:{width:1440,height:900}});
     page.setDefaultTimeout(35000);
@@ -25,7 +25,7 @@ const assert = require("node:assert/strict");
         }
       };
     });
-    await page.goto("http://localhost:5187",{waitUntil:"domcontentloaded"});
+    await page.goto((process.env.ORIGIN||'http://localhost:5187'),{waitUntil:"domcontentloaded"});
     const search=page.locator(".search input");
     await search.fill("Faded Alan Walker");
     await search.press("Enter");

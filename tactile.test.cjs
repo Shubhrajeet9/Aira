@@ -1,6 +1,6 @@
 const {chromium}=require('playwright'),assert=require('node:assert/strict');
 (async()=>{
- const b=await chromium.launch({channel:'msedge',args:['--mute-audio']});
+ const b=await chromium.launch({channel:process.env.BROWSER||'msedge',args:['--mute-audio']});
  try {
  const p=await b.newPage({viewport:{width:1440,height:950}});
  p.setDefaultTimeout(5500);
@@ -10,7 +10,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
  await p.addInitScript(()=>{localStorage.queuePlayed="12";window.Audio=class extends Audio{constructor(...args){super(...args);if(!args.length)window.music=this}}});
  const songs=['Horizon','Blue Hour','Sundown'].map((title,i)=>({id:'wav'+i,title,artist:'Test artist',cover:'/'+[2,4,5][i]+'.jpg',src:'/'+(i+1)+'.wav',duration:60}));
  await p.route('**/api/home',r=>r.fulfill({json:[{title:'Music',tracks:songs}]}));
- await p.goto('http://localhost:5187');
+ await p.goto((process.env.ORIGIN||'http://localhost:5187'));
  const deck=p.locator('.hardware');
  const key=name=>deck.getByRole('button',{name,exact:true});
  const click=async name=>key(name).click();

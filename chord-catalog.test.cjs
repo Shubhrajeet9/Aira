@@ -1,7 +1,7 @@
 const {chromium}=require("playwright");
 const assert=require("node:assert/strict");
 (async()=>{
-  const browser=await chromium.launch({channel:"msedge",args:["--mute-audio"]});
+  const browser=await chromium.launch({channel:process.env.BROWSER||'msedge',args:["--mute-audio"]});
   try {
     for(const [term,source] of [
       ["Yesterday The Beatles","Isophonics"],
@@ -14,7 +14,7 @@ const assert=require("node:assert/strict");
       const errors=[];
       page.on("pageerror",e=>errors.push(e.message));
       page.on("request",r=>{if(r.url().includes("ultimate-guitar.com")) errors.push("Unexpected external lookup")});
-      await page.goto("http://localhost:5187");
+      await page.goto((process.env.ORIGIN||'http://localhost:5187'));
       await page.locator(".search input").fill(term);
       await page.locator("main .row .track").first().click();
       await page.waitForFunction(()=>Number(document.querySelector(".seek input").value)>1);

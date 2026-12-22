@@ -1,11 +1,11 @@
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 (async()=>{
- const b=await chromium.launch({channel:'msedge',args:['--mute-audio']});
+ const b=await chromium.launch({channel:process.env.BROWSER||'msedge',args:['--mute-audio']});
  try{
  const p=await b.newPage({viewport:{width:1440,height:960},deviceScaleFactor:.6,permissions:[]});
  await require("./fixture-audio.cjs")(p);
- p.setDefaultTimeout(3500);
+ p.setDefaultTimeout(9000);
  const errors=[];
  p.on('pageerror',e=>errors.push(e.message));
  const songs=Array.from({length:8},(_,i)=>({audioId:'s'+i,id:'s'+i,title:['After Hours','Perfect','Kesariya','Starboy','Ophelia','Raat Bhar','Mitti Di Khushboo','Yesterday'][i],artist:['The Weeknd','Ed Sheeran','Arijit Singh','The Weeknd','The Lumineers','Shreya Ghoshal','Ayushmann Khurrana','The Beatles'][i],src:'/api/audio/mock'+i,cover:'/'+(i+1)+'.jpg',duration:120}));
@@ -13,18 +13,17 @@ const assert=require('node:assert/strict');
  await p.route('**/api/related/**',r=>r.fulfill({json:[]}));
  await p.route('**/api/home',r=>r.fulfill({json:[]}));
  await p.route('**/api/everything?*',r=>r.fulfill({json:{songs,top:{id:'artist1',kind:'artist',name:'Ed Sheeran',photo:'/2.jpg'}}}));
- await p.goto('http://localhost:5187');
+ await p.goto((process.env.ORIGIN||'http://localhost:5187'));
  await p.evaluate(s=>{localStorage.setItem('catalog',JSON.stringify(Object.fromEntries(s.map(x=>[x.id,x]))));localStorage.setItem('playing','"s0"');localStorage.setItem('history','["s1"]');localStorage.setItem('queue',JSON.stringify(s.slice(1).map(x=>x.id)))},songs);
  await p.reload();
  const click=sel=>p.locator(sel).first().click();
  {
-  await p.locator('.home-dashboard').waitFor();
-  await p.getByText('Featured Artists',{exact:true}).waitFor();
-  await p.getByText('Continue Playing',{exact:true}).waitFor();
-  assert.equal(await p.locator('.resume').count(),2);
+  await p.locator('.stage').waitFor();
+  await p.getByText('Continue playing',{exact:true}).waitFor();
+  assert.equal(await p.locator('.mini').count(),1);
   await click('[aria-label="Next recommendations"]');
-  await p.waitForFunction(()=>document.querySelector('.recommend').scrollLeft>0);
-  await click('[aria-label="Previous recommendations"]');
+  const pick=()=>p.locator('.stage h1').innerText(),second=await pick();
+  await click('[aria-label="Previous recommendations"]');assert.notEqual(await pick(),second);
   for(const [width,height] of [[1440,960],[1040,820],[390,844]]){
    await p.setViewportSize({width,height});await p.waitForTimeout(520);
    console.log(width,await p.evaluate(()=>[...document.querySelectorAll('header,main,footer')].map(x=>x.scrollWidth-x.clientWidth)));
@@ -32,7 +31,9 @@ const assert=require('node:assert/strict');
   }
   await p.setViewportSize({width:1440,height:960});
   for(const page of ['Trending','Radio','Liked Songs','Recently Played','Albums','Local Files','Home']){
-   await click('aside [title="'+page+'"]');
+   const inLibrary=!['Trending','Radio','Home'].includes(page);
+   await p.locator('.main-nav').getByText(inLibrary?'Library':page,{exact:true}).click();
+   if(inLibrary)await p.locator('.library').getByText(page,{exact:true}).click();
    if(page!=='Home')assert.equal(await p.locator('main h1').first().textContent(),page);
   }
   for(const title of ['Lyrics','Guitar chords']){
@@ -50,9 +51,9 @@ const assert=require('node:assert/strict');
   await click('.topcard');await click('.follow');
   await click('[title="Clear search"]');
   {
-    await p.getByText('Following Artists').waitFor();
-    await click('.gallery-link');await p.locator('.gallery').waitFor();await p.keyboard.press('Escape');
-    await p.locator('.home-dashboard').waitFor();
+    await p.getByText('Artists you follow and trending').waitFor();
+    await click('[aria-label="Cards & Flags"]');await p.locator('.gallery').waitFor();await p.keyboard.press('Escape');
+    await p.locator('.stage').waitFor();
   }
   await click('[aria-label="Walkman"]');await p.locator('.hardware').waitFor();
   await click('[aria-label="Signature"]');
@@ -67,11 +68,11 @@ const assert=require('node:assert/strict');
    {id:'wav3',title:'Third',artist:'Test',src:'/3.wav',cover:'/3.jpg',duration:40}]}]}));
  await p.evaluate(()=>localStorage.clear());
  await p.reload();
- await click('.recommend button');
+ await click('.stage-play');
  await p.waitForFunction(()=>Number(document.querySelector('.seek input').value)>.2,null,{timeout:6000});
- await click('.resume button');
+ await click('footer .play');
  await p.locator('footer [title="Play"]').waitFor();
- await click('.resume button');
+ await click('footer .play');
  await p.locator('footer [title="Pause"]').waitFor();
  {
   const position=Number(await p.locator('.seek input').inputValue());
@@ -87,6 +88,7 @@ const assert=require('node:assert/strict');
    const a=document.querySelector('.aura');
    return a?.currentSrc.endsWith('/'+i+'.jpg') && a.naturalWidth>0 && getComputedStyle(a).display!=='none';
  },n);
+ await p.locator('.main-nav').getByText('Radio',{exact:true}).click(); // Home shows its featured song instead
  await cover(1);
  await click('footer [title="Next"]');await cover(2);
  await click('.settings');

@@ -1,12 +1,13 @@
 # ARIA
 
 ## What's new
+- **New home screen**: one large recommendation (as cards or a flag), rows to browse, and tiles for your mixes, recent songs, artists, radio and library. The menu is Home, Trending, Radio and Library: at the top on laptops, a tab bar on phones and tablets. **Library** holds Liked Songs, Recently Played, Albums, Local Files and playlists. Code: `Home.jsx`, `home.css`, `shell.css`.
+- **Full screen** shows the song, progress bar and controls under the cover or flag. Test: `node fullscreen.test.cjs`.
 - **All online music comes from YouTube Music** (via `ytmusicapi` on the local server, no API key needed). Songs show their real titles, singers, albums and album art, and play in full through the official YouTube player.
 - **Autoplay follows YouTube Music's own algorithm**: when a song ends, ARIA plays the next song from YouTube Music's radio for it (its "Up next"), shown in the queue. Songs play in a YouTube player kept off-screen, so ARIA's own screen stays in front (YouTube's embed terms ask for a visible player, so YouTube changes could break this).
 - Code: `ytcatalog.py` (search, home, artists, albums, playlists, voice requests, up next). Songs saved earlier from Audius still play. To go back to the Audius catalog, set `ARIA_CATALOG=audius`. Test: `node youtube-catalog.e2e.cjs` with the server running.
 - **Trending** page: YouTube Music's own home shelves and India charts (top music videos, top songs by language), refreshed every 30 minutes. Set the country with the `ARIA_COUNTRY` environment variable (default `IN`).
-- **Install as an app**: open http://localhost:5187 in Chrome or Edge and click **Install ARIA** in the sidebar (or the install icon in the address bar). The installed app needs ARIA's server: if it's off, the window says so and continues once ARIA is started. Code: `install.js`, `public/sw.js`. Test: `node install.e2e.cjs`.
-- **Collapsible sidebar**: use the panel button next to the ARIA logo, or press Ctrl+B.
+- **Install as an app**: open http://localhost:5187 in Chrome or Edge and click **Install ARIA** in Library or Settings (or the install icon in the address bar). The installed app needs ARIA's server: if it's off, the window says so and continues once ARIA is started. Code: `install.js`, `public/sw.js`. Test: `node install.e2e.cjs`.
 - Next, Previous and Play no longer switch the screen to the full-artwork view. Only clicking a song in a list does that.
 - **ARIA voice assistant** (rebuilt): say “Hey ARIA …” with hands-free on, or press the ARIA button or Alt+A, then speak. Commands: play <song>, play <song> by <artist>, play songs by <artist>, pause, resume, next, previous, volume 40, turn it up/down, mute, what's playing, like this song, skip ahead 30 seconds, restart, shuffle, repeat this, play more like this, stop playing in 20 minutes, stop listening. Hindi, Punjabi, Hinglish and Punglish work too: “Kesariya chalao”, “agla gaana”, “ਆਵਾਜ਼ ਘੱਟ ਕਰੋ”. See **Voice assistant** below.
 
@@ -97,7 +98,7 @@ Select Albums → Album Flags to display hanging artwork. The view also works on
 The Edge checks are node audio-next.test.cjs for real autoplay, node migration.test.cjs for library copying and node smoke.cjs for local playback. Run them with the production server active. Live checks require internet and available recordings.
 
 ## Aria update
-Home has Cards and Flags modes. Click a side cover or use the arrows to browse. Click the center cover to play. The background follows the selected artwork. Queue and autoplay controls are available through the queue icon. Songs open in the current tab with artwork alone. Tap the cover or press Escape to return. Use node direct.test.cjs and node audio-next.test.cjs to check direct playback and queue handoff.
+The covers button on Home opens the full row of covers, as Cards or Flags. Click a side cover or use the arrows to browse. Click the center cover to play. The background follows the selected artwork. Queue and autoplay controls are available through the queue icon. In full screen, tap the cover or press Escape to return. Use node direct.test.cjs and node audio-next.test.cjs to check direct playback and queue handoff.
 
 
 Flags use a WebGL fabric mesh with a 1080 × 1350 render surface for the main artwork. The cover fills the fabric by cropping its edges. Available detail depends on the uploaded artwork. The album grid uses a reduced resolution. Browsers without WebGL use a static fallback.

@@ -28,7 +28,7 @@ async function flags(name) {
       };
     });
     await page.goto(origin);
-    await page.locator(".home-dashboard img").first().waitFor();
+    await page.locator(".stage img").first().waitFor();
     await page.getByRole("button", { name: "Cards & Flags" }).click();
     await page.getByRole("button", { name: "Flags", exact: true }).click();
     const shows = (what) => page.waitForFunction(`(${middle})() === "${what}"`, null, { polling: 100 });
@@ -76,7 +76,8 @@ async function bar(name) {
     await page.getByRole("button", { name: "Close", exact: true }).click();
     await list.waitFor({ state: "detached" });
     await opens("search");
-    await page.locator("footer").getByRole("button", { name: "Lyrics", exact: true }).click();
+    // Phones keep Lyrics in the song view; larger screens also have it in the song bar.
+    await page.locator(name === "phone" ? ".listen-nav" : "footer").getByRole("button", { name: "Lyrics", exact: true }).click();
     await list.waitFor({ state: "detached" });
     await opens("lyrics");
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}-bar.png` });

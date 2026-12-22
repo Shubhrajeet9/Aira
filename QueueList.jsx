@@ -66,7 +66,7 @@ export default function QueueList({ songs, renderSong, onMove, onRemove, onResto
   function edgeScroll() {
     const g = gesture.current;
     if (g?.mode !== "sort") return;
-    const box = g.scroller.getBoundingClientRect(), zone = 56;
+    const box = g.scroller.getBoundingClientRect(), zone = Math.min(56, box.height * 0.08); // small on phones, where the list is short
     const over = g.lastY < box.top + zone ? g.lastY - box.top - zone : g.lastY > box.bottom - zone ? g.lastY - box.bottom + zone : 0;
     if (over * (g.lastY - g.y) > 0) { // only towards the edge it was dragged to
       g.scroller.scrollTop += Math.max(-14, Math.min(14, over / 4));

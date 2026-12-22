@@ -1,11 +1,11 @@
 const {chromium}=require("playwright");
 const assert=require("node:assert/strict");
 (async()=>{
-  const browser=await chromium.launch({channel:"msedge",args:["--mute-audio"]});
+  const browser=await chromium.launch({channel:process.env.BROWSER||'msedge',args:["--mute-audio"]});
   try {
     const p=await browser.newPage();
     p.setDefaultTimeout(25000);
-    await p.goto("http://localhost:5187");
+    await p.goto((process.env.ORIGIN||'http://localhost:5187'));
     const input=p.locator(".search input");
     await input.fill("Gloria Laura Branigan");
     await input.press("Enter");

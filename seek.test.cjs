@@ -8,7 +8,7 @@ const assert = require("node:assert/strict");
     const page = await browser.newPage({hasTouch:true});
  await require("./fixture-audio.cjs")(page);
     if (live) {
-      await page.goto("http://localhost:5187");
+      await page.goto((process.env.ORIGIN||'http://localhost:5187'));
       await page.locator(".search input").fill(process.env.SEEK_SONG || "Mitti Di Khushboo Ayushmann");
       await page.locator("main .row .track").first().click();
       const bar=page.getByRole("slider",{name:"Seek"});
@@ -55,7 +55,7 @@ const assert = require("node:assert/strict");
         }
       };
     });
-    await page.goto("http://localhost:5187");
+    await page.goto((process.env.ORIGIN||'http://localhost:5187'));
     await page.getByRole("button",{name:"Trending",exact:true}).click();
     await page.locator(".shelf .ghost").first().click();
     await page.waitForFunction(()=>music.currentTime>0.3);

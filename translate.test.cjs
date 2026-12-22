@@ -1,7 +1,7 @@
 const {chromium}=require("playwright");
 const assert=require("node:assert/strict");
 (async()=>{
-  const b=await chromium.launch({channel:"msedge",args:["--mute-audio"]});
+  const b=await chromium.launch({channel:process.env.BROWSER||'msedge',args:["--mute-audio"]});
   try {
     const p=await b.newPage();
  await require("./fixture-audio.cjs")(p);
@@ -12,7 +12,7 @@ const assert=require("node:assert/strict");
     await p.route("**/api/lyrics?*",r=>r.fulfill({json:{synced:[{t:0,text:sample},{t:15,text:sample}]}}));
     let calls=0;
     p.on("request",r=>{if(r.url().startsWith("https://api.mymemory.translated.net/"))calls++});
-    await p.goto("http://localhost:5187",{waitUntil:"domcontentloaded"});
+    await p.goto((process.env.ORIGIN||'http://localhost:5187'),{waitUntil:"domcontentloaded"});
     await p.getByRole("button",{name:"Trending",exact:true}).click();
     await p.locator(".shelf .ghost").first().click();
     await p.locator('footer [aria-label="Lyrics"]').click();

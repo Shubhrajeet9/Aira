@@ -1,12 +1,12 @@
 const {chromium}=require("playwright"),assert=require("node:assert/strict");
 (async()=>{
- const browser=await chromium.launch({channel:"msedge",args:["--mute-audio"]});
+ const browser=await chromium.launch({channel:process.env.BROWSER||'msedge',args:["--mute-audio"]});
  try{
  const p=await browser.newPage({viewport:{width:1440,height:900}});
  p.setDefaultTimeout(30000);
  const errors=[];p.on('pageerror',e=>{errors.push(e.message);console.log(e.message)});
  await p.addInitScript(()=>{window.events=[];window.Audio=class extends Audio{constructor(...args){super(...args);if(!args.length){window.music=this;this.addEventListener('ended',()=>events.push(this.currentSrc))}}}});
- await p.goto("http://localhost:5187",{waitUntil:"domcontentloaded"});
+ await p.goto((process.env.ORIGIN||'http://localhost:5187'),{waitUntil:"domcontentloaded"});
  for(const [query,title,artist] of [["Softly Karan Aujla","Softly","Karan Aujla"],["Tum Hi Ho Arijit Singh","Tum Hi Ho","Arijit Singh"],["Perfect Ed Sheeran","Perfect","Ed Sheeran"],["52 Bars Karan Aujla","52 Bars","Karan Aujla"],["Millionaire Honey Singh","Millionaire","Honey Singh"],["केसरिया","Kesariya"],["Mitti Di Khooshboo","Mitti Di Khushboo"],["Zingaat","Zingaat"],["xyzqzy8294",""]]){
   try{
    const search=p.locator(".search input");

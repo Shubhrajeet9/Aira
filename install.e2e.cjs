@@ -30,6 +30,7 @@ async function serve() {
       window.addEventListener("beforeinstallprompt", (e) => { e.prompt = () => { window.asked = true; }; });
     });
     await page.goto(origin);
+    await page.getByRole("button", { name: "Library", exact: true }).click();
     const button = page.getByRole("button", { name: "Install ARIA" });
     await button.waitFor({ timeout: 15000 });
     if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });

@@ -4,7 +4,7 @@ const {chromium}=require("playwright");
 const assert=require("node:assert/strict");
 const source=require("./public/casd.json").records.find(x=>x.title==="Gloria");
 (async()=>{
-  const browser=await chromium.launch({channel:"msedge",args:["--mute-audio"]});
+  const browser=await chromium.launch({channel:process.env.BROWSER||'msedge',args:["--mute-audio"]});
   try {
     const live=process.argv.includes("--live");
     const page=await browser.newPage();
@@ -23,7 +23,7 @@ const source=require("./public/casd.json").records.find(x=>x.title==="Gloria");
         getCurrentTime(){return window.testTime??2}
       }};
     });
-    await page.goto("http://localhost:5187");
+    await page.goto((process.env.ORIGIN||'http://localhost:5187'));
     await page.getByRole("button",{name:"Trending",exact:true}).click();
     await page.locator(".shelf .ghost").first().click();
     await page.waitForFunction(()=>Number(document.querySelector(".seek input").value)>1);

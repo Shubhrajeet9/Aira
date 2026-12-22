@@ -2,7 +2,7 @@ const { chromium } = require("playwright"),
   assert = require("node:assert/strict");
 (async () => {
   const b = await chromium.launch({
-    channel: "msedge",
+    channel:process.env.BROWSER||'msedge',
     args: ["--mute-audio"],
   });
   try {
@@ -14,7 +14,7 @@ const { chromium } = require("playwright"),
     });
     let popups = 0;
     p.on("popup", () => popups++);
-    await p.goto("http://localhost:5187");
+    await p.goto((process.env.ORIGIN||'http://localhost:5187'));
     let before;
     for (const [i, term] of [
       "Faded Alan Walker",

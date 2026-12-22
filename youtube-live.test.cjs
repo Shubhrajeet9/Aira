@@ -1,11 +1,11 @@
 const {chromium}=require("playwright"),assert=require("node:assert/strict");
 (async()=>{
- const b=await chromium.launch({channel:"msedge",args:["--mute-audio"]});
+ const b=await chromium.launch({channel:process.env.BROWSER||'msedge',args:["--mute-audio"]});
  try{
  const p=await b.newPage({viewport:{width:1440,height:900},deviceScaleFactor:.65});
  p.setDefaultTimeout(26000);
  const errors=[];p.on("pageerror",e=>{console.log(e.message);errors.push(e.message)});
- await p.goto('http://localhost:5187',{waitUntil:'domcontentloaded'});
+ await p.goto((process.env.ORIGIN||'http://localhost:5187'),{waitUntil:'domcontentloaded'});
  const search=p.locator('.search input');
  await search.fill('Kesariya Arijit Singh');await search.press('Enter');
  await p.getByRole('button',{name:'YouTube Music',exact:true}).click();

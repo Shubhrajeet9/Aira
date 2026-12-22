@@ -1,6 +1,6 @@
 const {chromium}=require('playwright'),assert=require('node:assert/strict');
 (async()=>{
- const b=await chromium.launch({channel:"msedge",args:["--mute-audio"]});
+ const b=await chromium.launch({channel:process.env.BROWSER||'msedge',args:["--mute-audio"]});
  try {
   const p=await b.newPage({viewport:{width:1440,height:900}});
   await require('./fixture-audio.cjs')(p);
@@ -13,7 +13,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
   await p.route("**/api/charts/india",r=>r.fulfill({json:[]}));
   await p.route("**/api/related/**",r=>r.fulfill({json:songs.slice(2)}));
   await p.route("**/api/everything?*",r=>r.fulfill({json:{songs:songs.slice(0,2)}}));
-  await p.goto("http://localhost:5187");
+  await p.goto((process.env.ORIGIN||'http://localhost:5187'));
   await p.locator(".search input").fill("Seed");await p.keyboard.press("Enter");
   await p.locator("main .row .track").first().click();
   const rows=p.locator(".queue-body .row .track");

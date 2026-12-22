@@ -114,7 +114,7 @@ async function touch() {
     await check(page, "phone", { handle: ".grip", drag });
     await page.locator(".queue-item").nth(9).waitFor(); // the new song's radio
     await page.waitForTimeout(1200);
-    const was = await titles(page), [x, y] = await centre(page.locator(".queue-item").nth(3).locator(".track"));
+    const was = await titles(page), [x, y] = await centre(page.locator(".queue-item").nth(2).locator(".track"));
     await drag([x, y], [x + 4, y - 200]);
     await page.waitForTimeout(300);
     assert.ok((await page.locator(".queue-body").evaluate((e) => e.scrollTop)) > 60, "finger scrolls the list");
@@ -137,7 +137,7 @@ async function update() {
     });
     await page.clock.install();
     await page.goto(origin);
-    await page.locator(".home-dashboard img").first().waitFor();
+    await page.locator(".stage img").first().waitFor();
     const look = async () => { await page.clock.fastForward(40000); await page.evaluate(() => window.dispatchEvent(new Event("focus"))); await page.waitForTimeout(800); };
     await look();
     assert.equal(loads, 1, "same version: no reload");
@@ -150,7 +150,7 @@ async function update() {
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/queue-update.png` });
     newer = false;
     await Promise.all([page.waitForEvent("load"), page.getByRole("button", { name: "Update", exact: true }).click()]);
-    await page.locator(".home-dashboard img").first().waitFor();
+    await page.locator(".stage img").first().waitFor();
     assert.equal(loads, 2);
     newer = true;
     const reloaded = page.waitForEvent("load");

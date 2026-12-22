@@ -1,7 +1,7 @@
 const {chromium}=require("playwright");
 const assert=require("node:assert/strict");
 (async()=>{
-  const browser=await chromium.launch({channel:"msedge",args:["--mute-audio"]});
+  const browser=await chromium.launch({channel:process.env.BROWSER||'msedge',args:["--mute-audio"]});
   try{
     const page=await browser.newPage();
     page.setDefaultTimeout(5000);
@@ -9,7 +9,7 @@ const assert=require("node:assert/strict");
     const requests=[];
     await page.route("**/api/everything?*",r=>{requests.push(r)});
     await page.route("**/api/search?*",r=>r.fulfill({status:503,body:"offline"}));
-    await page.goto("http://localhost:5187");
+    await page.goto((process.env.ORIGIN||'http://localhost:5187'));
     const search=page.locator(".search input");
     const spinner=page.getByRole("status",{name:"Searching songs"});
     async function enter(term){

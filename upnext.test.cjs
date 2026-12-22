@@ -1,7 +1,7 @@
 const {chromium}=require("playwright");
 const assert=require("node:assert/strict");
 (async()=>{
- const browser=await chromium.launch({channel:"msedge",args:["--mute-audio"]});
+ const browser=await chromium.launch({channel:process.env.BROWSER||'msedge',args:["--mute-audio"]});
  try{
  const p=await browser.newPage({viewport:{width:1440,height:900},deviceScaleFactor:.7});
  await require("./fixture-audio.cjs")(p);
@@ -11,7 +11,7 @@ const assert=require("node:assert/strict");
  await p.route('**/api/related/**',r=>r.fulfill({json:[]}));
  const song={id:'test',title:'Midnight',artist:'Test',audioId:'test',src:'/api/audio/mock1',cover:'/3.jpg',duration:50};
  await p.route('**/api/everything?*',r=>r.fulfill({json:{songs:[song]}}));
- await p.goto('http://localhost:5187');
+ await p.goto((process.env.ORIGIN||'http://localhost:5187'));
  await p.locator('input[type=file]').setInputFiles('test-fixtures/1.wav');
  const click=s=>p.locator(s).first().click();
  async function check(){

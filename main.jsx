@@ -27,7 +27,6 @@ import Tactile from "./Tactile";
 import React, { useState as state, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
-  Download,
   House,
   Compass,
   Radio,
@@ -53,19 +52,15 @@ import {
   Maximize2,
   Minimize2,
   Ellipsis,
-  RadioReceiver,
   AudioLines,
+  Library as LibraryIcon,
   X,
   Import,
   Sunset,
   Check,
-  Menu,
   SlidersHorizontal,
   ExternalLink,
   Music2,
-  Headphones,
-  PanelLeftClose,
-  PanelLeftOpen,
   Flame,
   MicVocal,
   Guitar,
@@ -75,10 +70,12 @@ import { get, set } from "idb-keyval";
 import { useInstall } from "./install.js";
 import "@fontsource-variable/manrope";
 import "./style.css";
-import { Background, ClassicHome, useWallpaper } from "./Appearance";
+import Home, { Library, LookSwitch } from "./Home";
+import { Background, useWallpaper } from "./Appearance";
 import "./themes.css";
 import "./surfaces.css";
 import "./listening.css";
+import "./shell.css";
 
 const idle = {
   id: 0,
@@ -92,11 +89,10 @@ const nav = [
   [House, "Home"],
   [Flame, "Trending"],
   [Radio, "Radio"],
-  [Heart, "Liked Songs"],
-  [Clock3, "Recently Played"],
-  [Disc3, "Albums"],
-  [Folder, "Local Files"],
+  [LibraryIcon, "Library"],
 ];
+// Pages reached from Library, with the saved playlists.
+const libraryPages = ["Library", "Liked Songs", "Recently Played", "Albums", "Local Files"];
 const fmt = (n) =>
   Math.floor((n || 0) / 60) +
   ":" +
@@ -304,6 +300,8 @@ function App() {
   }
   const [following, follow] = saved("followedArtists", []);
   const [coverHome, setCoverHome] = state(false);
+  const [homeList, setHomeList] = state(null); // a mix or shelf opened on Home
+  const [homeArt, setHomeArt] = state("");
   const [local, L] = state([]),
     [ready, R] = state(false),
     [id, select] = saved("playing", 0),
@@ -316,7 +314,6 @@ function App() {
     [played, setPlayed] = saved("queuePlayed", 0),
     [likes, F] = saved("likes", []),
     [lists, P] = saved("lists", {}),
-    [collapsed, collapse] = saved("sidebarCollapsed", false),
     [analog, A] = saved("analog", false),
     [vol, V] = saved("volume", 0.7),
     [taste, T] = saved("taste", {}),
@@ -334,7 +331,6 @@ function App() {
     [shuffle, Z] = state(false),
     [offset, O] = state(0),
     [full, XF] = state(false),
-    [drawer, N] = state(false),
     [online, C] = state([]),
     [loading, LD] = state(""),
     [eq, EQ] = state(Array(10).fill(0)),
@@ -445,10 +441,10 @@ function App() {
     showLyrics(false);
     setCol(null);
     setCoverHome(false);
+    setHomeList(null);
     J([...back, page]);
     G(p);
     Y("");
-    N(false);
     XF(false);
     A(false);
     M("");
@@ -713,26 +709,21 @@ function App() {
       }
       if (e.key === "Escape") {
         M("");
-        N(false);
-        if (!modal && !drawer) {
+        if (!modal) {
           if (full) leaveArtwork();
           else if (queueTab) setQueueTab("");
           else if (lyricsOn) showLyrics(false);
           else if (analog) A(false);
           else if (col) { serial.current++; setCol(null); }
           else if (query) updateSearch("");
-          else setCoverHome(false);
+          else if (coverHome) setCoverHome(false);
+          else setHomeList(null);
         }
-      }
-      if (e.ctrlKey && e.key === "b") {
-        e.preventDefault();
-        collapse((c) => !c);
       }
       if (e.ctrlKey && e.key === "k") {
         e.preventDefault();
         M("");
         if (full) leaveArtwork();
-        N(false);
         if (full) requestAnimationFrame(() => search.current.select());
         else search.current.select();
       }
@@ -1068,7 +1059,7 @@ function App() {
     .filter((i) => find(i)?.audioId)
     .sort((a, b) => score(b) - score(a))
     .slice(0, 8);
-  const [gallery, view] = saved("gallery", "Cards");
+  const [gallery, view] = saved("gallery", "Flags");
   const [center, focusCover] = state(0);
   const featured = [
     ...new Set([
@@ -1111,7 +1102,7 @@ function App() {
     clearTimeout(searchDelay.current);
     serial.current++;
     if (full) leaveArtwork();
-    M(""); N(false); A(false); XF(false); showLyrics(false);
+    M(""); A(false); XF(false); showLyrics(false);
     setCol(null); setFound(null); C([]); LD(""); Y(term);
     document.querySelector("main")?.scrollTo(0,0);
   }
@@ -1184,7 +1175,7 @@ function App() {
         return { text: "Okay, music will stop in " + c.minutes + " minutes", speak: true };
       case "lyrics":
         setQueueTab("");
-        M(""); N(false);
+        M("");
         if (full) leaveArtwork();
         A(false);
         XF(false);
@@ -1259,7 +1250,7 @@ function App() {
   // for full screen.
   function openSong() {
     if (!t.id) return search.current?.focus();
-    leaveArtwork();N(false);M("");
+    leaveArtwork();M("");
     setQueueTab("Up next");
   }
   function leaveArtwork() {
@@ -1274,18 +1265,17 @@ function App() {
     return () => document.removeEventListener("fullscreenchange", changed);
   }, []);
   const visibleArt = t.cover || fallbackFor(t.id);
-  const artworkSwitch = (
-    <div className="tabs artwork-switch" role="group" aria-label="Artwork style">
-      {["Cards", "Flags"].map(style=>(
-        <button key={style} aria-pressed={gallery===style}
-          className={gallery===style?"selected":""} onClick={()=>view(style)}>
-          {style}
-        </button>
-      ))}
-    </div>
-  );
   const home = page === "Home" && !query;
   const stereo=analog && !full && !queueTab;
+  // Pages that scroll run on behind the floating player; the others end above it.
+  const scrolls=!full && !analog && !queueTab && !lyricsOn && !videoOpen && !(home && coverHome);
+  const inside=!scrolls || !!query || page!=="Home" || !!homeList; // Back has somewhere to go
+  const walkman=()=>{showLyrics(false);setQueueTab("");XF(false);A(true)};
+  // The home stage can show lyrics or chords for a song that isn't playing yet.
+  function showFor(song, kind) {
+    if (song.id !== id) play(song.id, [], song);
+    A(false);XF(false);setQueueTab("");showLyrics(kind);
+  }
   const progress=<SeekBar key={id} time={time} duration={t.id ? duration : 0} seek={seek}/>;
   const lyricPane = (
             <Lyrics
@@ -1313,7 +1303,7 @@ function App() {
     <div
       data-theme="classic"
       className={
-        "app" + (full ? " artwork-only" : "") + (collapsed ? " collapsed" : "")
+        "app" + (full ? " artwork-only" : "") + (scrolls ? " scrolls" : "") + (home && !coverHome && scrolls ? " at-home" : "")
       }
     >
       {!full && wallpaper.url &&
@@ -1321,11 +1311,11 @@ function App() {
       <img
         className="aura"
         alt=""
-        key={String(t.id) + ":" + center + visibleArt}
+        key={String(t.id) + ":" + center + visibleArt + (home ? homeArt : "")}
         src={
           (home && coverHome && !analog && !full && center
             ? featured[center]?.imageSrc
-            : null) || visibleArt
+            : null) || (scrolls && home && homeArt) || visibleArt
         }
       />
       <input
@@ -1336,64 +1326,12 @@ function App() {
         accept="audio/*,.flac,.m4a"
         onChange={upload}
       />
-      {drawer && <div className="shade" onClick={() => N(false)} />}
-      <aside className={drawer ? "open" : ""}>
-        <div className="brandbar">
-          <button className="brand" onClick={() => go("Home")}>
-            <AudioLines /> <span className="nav-label">ARIA</span>
-          </button>
-          <B
-            cls="collapser"
-            icon={collapsed ? PanelLeftOpen : PanelLeftClose}
-            label={collapsed ? "Expand sidebar (Ctrl+B)" : "Collapse sidebar (Ctrl+B)"}
-            click={() => collapse(!collapsed)}
-          />
-        </div>
-        {nav.map(([Icon, name], i) => (
-          <React.Fragment key={name}>
-            {i === 3 && <h5>Your library</h5>}
-            <button
-              title={name}
-              className={page === name && !query && !analog && !lyricsOn ? "chosen" : ""}
-              onClick={() => go(name)}
-            >
-              <Icon />
-              <span className="nav-label">{name}</span>
-            </button>
-          </React.Fragment>
-        ))}
-        <h5 className="between">
-          <span className="nav-label">Playlists</span>
-          <B
-            icon={Plus}
-            label="Create playlist"
-            click={() => {N(false); M("New playlist")}}
-          />
-        </h5>
-        {Object.entries(lists).map(([name, list]) => (
-          <button
-            key={name}
-            title={name}
-            className={page === name ? "chosen" : ""}
-            onClick={() => go(name)}
-          >
-            <img src={find(list[0])?.cover || "0.jpg"} />
-            <span className="nav-label">{name}</span>
-          </button>
-        ))}
-        {install && <button title="Install ARIA" className="settings install" onClick={install}>
-          <Download />
-          <span className="nav-label">Install ARIA</span>
-        </button>}
-        <button title="Settings" className="settings" onClick={() => {N(false); M("Settings")}}>
-          <Settings2 />
-          <span className="nav-label">Settings</span>
-        </button>
-      </aside>
       <section className={videoOpen ? "video-open"+(queueTab?" with-radio":"") : ""}>
         <header>
-          <B cls="mobile" icon={Menu} label="Menu" click={() => N(true)} />
-          <B
+          <button className="brand" title="ARIA home" onClick={() => go("Home")}>
+            <AudioLines /> <span>ARIA</span>
+          </button>
+          {inside && <B
             cls="back"
             icon={ChevronLeft}
             label="Back"
@@ -1404,14 +1342,25 @@ function App() {
               if (col) { serial.current++; return setCol(null); }
               if (query) return updateSearch("");
               if (coverHome) return setCoverHome(false);
+              if (home && homeList) return setHomeList(null);
               G(back.at(-1) || "Home");
               J(back.slice(0, -1));
               A(false);
               XF(false);
               Y("");
             }}
-          />
-          <label className="search">
+          />}
+          <nav className="main-nav" aria-label="Main">
+            {nav.map(([Icon, name]) => {
+              const here = !query && (name === "Library" ? libraryPages.includes(page) || page in lists : page === name);
+              return (
+                <button key={name} className={here ? "here" : ""} aria-current={here ? "page" : undefined} onClick={() => go(name)}>
+                  <Icon />{name}
+                </button>
+              );
+            })}
+          </nav>
+          <label className={"search" + (query ? " open" : "")} title="Search (Ctrl+K)">
             {loading === SEARCHING && query.trim()
               ? <span className="search-spinner" role="status" aria-label="Searching songs" />
               : <Search />}
@@ -1422,7 +1371,7 @@ function App() {
               onChange={(e) => updateSearch(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.nativeEvent.isComposing && query.trim()) {
-                  setQueueTab(""); showLyrics(false); A(false); XF(false); N(false); M("");
+                  setQueueTab(""); showLyrics(false); A(false); XF(false); M("");
                   catalog(mode, query);
                 }
               }}
@@ -1442,29 +1391,8 @@ function App() {
             command={voice}
             notify={E}
           />
-          <div className="modes">
-            {["Signature", "Walkman"].map((s, i) => (
-              <button
-                key={s}
-                aria-label={s}
-                className={analog === !!i ? "selected" : ""}
-                onClick={() => {
-                  showLyrics(false);
-                  setQueueTab(""); A(!!i);
-                  XF(false);
-                }}
-              >
-                {i ? <RadioReceiver /> : <AudioLines />}
-                <span>{s}</span>
-              </button>
-            ))}
-          </div>
-          <button
-            title="Audio settings"
-            className="avatar"
-            onClick={() => {N(false); M("Settings")}}
-          >
-            <Headphones />
+          <button className="settings" title="Settings" aria-label="Settings" onClick={() => M("Settings")}>
+            <Settings2 />
           </button>
         </header>
         <div className={"video-dock"+(videoOpen?"":playerCard?" video-mini":" video-offscreen")} aria-hidden={!videoOpen && !playerCard}>
@@ -1482,7 +1410,7 @@ function App() {
           {queueTab && !full ? (
             <div className="listening">
               {!videoOpen && <div className="record-view">
-                {artworkSwitch}
+                <LookSwitch look={gallery} setLook={view} walkman={walkman}/>
                 <button className={"record-art"+(gallery==="Flags"?" record-flag":"")}
                   title="Expand cover" aria-label="Expand cover" onClick={expandArtwork}>
                   {gallery==="Flags" ? <Flag key={t.id} track={t} src={visibleArt} large/> :
@@ -1492,6 +1420,7 @@ function App() {
                 <div className="record-meta">
                   <div><strong>{t.title}</strong><small>{t.artist}{t.variant && " · "+t.variant}</small></div>
                   {t.id ? heart(id) : null}
+                  {t.id ? <B icon={Guitar} label="Show guitar chords" click={()=>showFor(t,"guitar")}/> : null}
                   {t.id ? <B icon={Ellipsis} label="Song options" click={()=>M(t)}/> : null}
                 </div>
               </div>}
@@ -1529,13 +1458,20 @@ function App() {
           ) : lyricsOn && !full && !analog ? (
             lyricPane
           ) : stereo ? (
+            <>
+            <button className="leave-walkman" aria-label="Signature" onClick={()=>A(false)}><X/>Close Walkman</button>
             <Tactile track={t} cover={visibleArt} retry={retryArtwork} playing={playing}
               time={time} duration={duration} analyser={analyser} controls={controls} seekBar={progress}
               volume={vol} setVolume={V} like={heart(id).props.click} liked={likes.includes(id)}
               position={t.id?played+1:0} total={played+(t.id?1:0)+queue.filter(i=>i!==id&&find(i)).length}
               expand={expandArtwork}/>
+            </>
           ) : full ? (
             <div className="art-stage">
+              <div className="full-top">
+                <LookSwitch look={gallery} setLook={view}/>
+                <B icon={Minimize2} label="Close full screen" click={leaveArtwork}/>
+              </div>
               <button
                 aria-label="Exit fullscreen"
                 className={
@@ -1559,22 +1495,26 @@ function App() {
                   />
                 )}{" "}
               </button>
-              {artworkSwitch}
+              <div className="full-player">
+                <div className="full-song">
+                  <div><strong>{t.title}</strong><small>{t.artist}</small></div>
+                  {t.id ? heart(id) : null}
+                </div>
+                {progress}
+                {controls}
+              </div>
             </div>
           ) : home && !coverHome ? (
-            <>
-            <ClassicHome songs={featured.map(a=>a.song)} status={shelfState}
-              recent={[...new Set([id,...past])].filter(Boolean).map(find).filter(a=>a?.id)}
-              current={id} playing={playing} heart={heart}
-              following={following} artist={showResults}
+            <Home songs={featured.map(a=>a.song)} personal={personal} shelves={shelves} status={shelfState}
+              recent={[...new Set(past)].filter(i=>i!==id).map(find).filter(a=>a?.id)}
+              liked={likes.length} following={following} trendingArtists={chartArtists}
+              current={id} playing={playing} look={gallery} setLook={view} walkman={walkman} heart={heart}
               play={(song,rest)=>song.id===id ? toggle() : play(song.id,song.audioId ? [] : rest?.map(a=>a.id),song)}
-              gallery={()=>setCoverHome(true)} discover={()=>go("Trending")} />
-            {personal.map(shelf)}
-            {chartArtists.length>0 && <section className="india-charts"><h2>Trending artists in India</h2>
-              <small>YouTube Music charts · Search available recordings</small>
-              <div>{chartArtists.map(name=><button key={name} onClick={()=>showResults(name)}>{name}</button>)}</div>
-            </section>}
-            </>
+              playAll={tracks=>play(tracks[0].id,tracks.slice(1).map(a=>a.id),tracks[0])}
+              show={showFor} gallery={()=>setCoverHome(true)} onArt={setHomeArt}
+              list={homeList} setList={setHomeList} rows={rows} go={go} artist={showResults}
+              dial={slider(dial,100,D,"Discovery",1)}
+              station={()=>{const q=radio();if(q.length)play(q[0],q.slice(1),undefined,true);else E("Play a song to start your personal station.")}} />
           ) : home ? (
             <>
               <div className="gallery">
@@ -1688,7 +1628,10 @@ function App() {
                   </button>
                 </div>
               )}
-              {!query && page === "Trending" ? (
+              {!query && page === "Library" ? (
+                <Library counts={{liked:likes.length,recent:new Set(past).size,local:local.length}} lists={lists}
+                  coverOf={i=>find(i)?.cover} go={go} create={()=>M("New playlist")} install={install}/>
+              ) : !query && page === "Trending" ? (
                 <>
                   <p className="lede">
                     YouTube Music's home shelves and charts. Songs play in the YouTube player and autoplay continues with YouTube Music's own up next.
@@ -1928,7 +1871,7 @@ function App() {
           )}
         </main>
       </section>
-      <footer className={stereo?"stereo-footer":""}>
+      {!full && <footer className={stereo?"stereo-footer":""}>
         <div className="now">
           <button className="track" title="Show song and up next" onClick={openSong}>
             <img src={visibleArt} onError={(e) => retryArtwork(e.currentTarget, t)} />
@@ -1976,12 +1919,12 @@ function App() {
           />
           {slider(vol, 1, V, "Volume")}
           <B
-            icon={full ? Minimize2 : Maximize2}
+            icon={Maximize2}
             label="Expand"
             click={expandArtwork}
           />
         </div>
-      </footer>
+      </footer>}
       {modal && (
         <div className="shade" onClick={() => M("")}>
           <div className="panel" key={modal.title || modal} data-page={typeof modal==="string"?modal:"Track"} role="dialog" aria-modal="true" aria-label={modal.title || modal} onClick={(e) => e.stopPropagation()}>
@@ -1998,7 +1941,7 @@ function App() {
                     !name ||
                     name in lists ||
                     name === "Trending" ||
-                    nav.some((a) => a[1] === name)
+                    nav.some((a) => a[1] === name) || libraryPages.includes(name)
                   )
                     return E("Choose another name");
                   const saving = modal==="Save queue";
@@ -2055,6 +1998,10 @@ function App() {
                   <p>On this device only. It still appears when a song needs a tap to start.</p>
                 </section>
                 <div className="pref-links">
+                {install && <button onClick={install}>
+                  <Import />
+                  Install ARIA <ChevronRight/>
+                </button>}
                 <button onClick={() => input.current.click()}>
                   <Folder />
                   Import audio files <ChevronRight/>

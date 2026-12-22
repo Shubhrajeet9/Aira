@@ -1,6 +1,6 @@
 const { chromium } = require("playwright");
 (async () => {
-  const b = await chromium.launch({ channel: "msedge" });
+  const b = await chromium.launch({ channel:process.env.BROWSER||'msedge' });
   try {
     const p = await b.newPage();
     await p.addInitScript(() => {
