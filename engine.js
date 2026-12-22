@@ -47,6 +47,7 @@ export class Engine {
   destroyVideo(){
     clearInterval(this.timer);
     clearTimeout(this.loadTimer);
+    clearTimeout(this.startTimer);
     this.token={};
     this.frame?.destroy?.();
     this.frame=null;
@@ -56,7 +57,7 @@ export class Engine {
   }
   async play(){
     if(!this.video)return this.audio.play();
-    if(this.frame?.playVideo){this.frame.playVideo();return}
+    if(this.frame?.playVideo){this.frame.playVideo();this.expectStart();return}
     const token=this.token,video=this.video;
     this.onbuffering?.(true);
     const YT=await youtube();
@@ -82,6 +83,7 @@ export class Engine {
           target.setVolume(this.volume*100);
           if(this.offset)target.seekTo(this.offset,true);
           target.playVideo();
+          this.expectStart();
           this.timer=setInterval(()=>{
             if(token!==this.token||!this.active)return;
             this.ontimeupdate?.();
@@ -90,17 +92,31 @@ export class Engine {
         onStateChange:({data})=>{
           if(token!==this.token)return;
           this.onbuffering?.(data===3);
-          if(data===1){this.active=true;this.onplay?.()}
+          if(data===1){clearTimeout(this.startTimer);this.active=true;this.onplay?.()}
           if(data===2||data===0){
             this.active=false;this.onpause?.();this.ontimeupdate?.();
             if(data===0)this.onended?.();
           }
         },
-        onAutoplayBlocked:()=>{if(token===this.token){this.onbuffering?.(false);this.onVideoError?.("Press play in the YouTube player to continue.")}},
+        onAutoplayBlocked:()=>{if(token===this.token)this.needTap()},
         onError:({data})=>fail([101,150].includes(data)?"The owner has disabled embedding. Choose another version.":"YouTube playback unavailable ("+data+"). Try another version.")
       }});
   }
-  pause(){if(this.video)this.frame?.pauseVideo?.();else this.audio.pause()}
+  // Phones may refuse to start sound without a tap inside YouTube's player.
+  // Some report it (onAutoplayBlocked); others just never start.
+  expectStart(){
+    clearTimeout(this.startTimer);
+    const token=this.token;
+    this.startTimer=setTimeout(()=>{
+      if(token===this.token && !this.active && [-1,2,5].includes(this.frame?.getPlayerState?.()))this.needTap();
+    },5000);
+  }
+  needTap(){
+    clearTimeout(this.startTimer);
+    this.onbuffering?.(false);
+    this.onNeedTap?.();
+  }
+  pause(){clearTimeout(this.startTimer);if(this.video)this.frame?.pauseVideo?.();else this.audio.pause()}
   get paused(){return this.video?!this.active:this.audio.paused}
   get currentTime(){return this.video?(this.frame?.getCurrentTime?.()||this.offset):this.audio.currentTime}
   set currentTime(value){

@@ -37,8 +37,55 @@ async function run(name, options) {
     await browser.close();
   }
 }
+// "Hide the YouTube player" in Settings: hidden on this device, remembered,
+// and back only while a song waits for a tap (phones can block sound).
+async function hidden(name, options) {
+  const browser = await chromium.launch({ channel: process.env.BROWSER || "msedge", args: ["--mute-audio", "--autoplay-policy=no-user-gesture-required"] });
+  try {
+    const context = await browser.newContext(options), page = await context.newPage();
+    page.setDefaultTimeout(25000);
+    await page.goto(origin, { waitUntil: "domcontentloaded" });
+    if (name === "phone") await page.locator("header button").first().click();
+    await page.getByRole("button", { name: "Settings", exact: true }).first().click();
+    const toggle = page.getByRole("switch", { name: "Hide the YouTube player" });
+    await toggle.scrollIntoViewIfNeeded();
+    await toggle.click();
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}-setting.png` });
+    await page.reload({ waitUntil: "domcontentloaded" }); // remembered
+    const play = async (p) => {
+      await p.locator(".search input").fill("Kesariya Arijit Singh");
+      await p.locator(".search input").press("Enter");
+      await p.locator("main .row .track").first().click();
+    };
+    await play(page);
+    await page.waitForFunction(() => Number(document.querySelector("[aria-label=Seek]")?.value) > 1);
+    assert.equal(await page.locator(".video-mini").count(), 0, "player hidden");
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}-hidden.png` });
+    console.log(`ok   ${name}: plays with the player hidden, setting remembered`);
+
+    // A stand-in player that starts only when tapped.
+    for (const reports of [true, false]) {
+      const p = await context.newPage();
+      p.setDefaultTimeout(15000);
+      await p.route("https://www.youtube.com/iframe_api", (r) => r.fulfill({ contentType: "text/javascript", body: `
+        window.YT = { Player: class { constructor(node, o) { this.s = -1; const b = document.createElement("button"); b.textContent = "TAP"; b.style.cssText = "width:100%;height:100%"; node.replaceWith(b);
+          b.onclick = () => { this.s = 1; o.events.onStateChange({ data: 1 }); }; setTimeout(() => o.events.onReady({ target: this }), 50); this.o = o; }
+          playVideo() { ${reports ? "this.o.events.onAutoplayBlocked()" : ""} } getPlayerState() { return this.s; } setVolume() {} seekTo() {} pauseVideo() {} destroy() {} getCurrentTime() { return 2; } getDuration() { return 60; } } };
+        window.onYouTubeIframeAPIReady();` }));
+      await p.goto(origin, { waitUntil: "domcontentloaded" });
+      await play(p);
+      await p.locator(".video-mini").waitFor();
+      await p.getByRole("button", { name: "TAP" }).click();
+      await p.locator(".video-mini").waitFor({ state: "detached" });
+      console.log(`ok   ${name}: player appears for a tap, then hides (${reports ? "block reported" : "silent block"})`);
+      await p.close();
+    }
+  } finally {
+    await browser.close();
+  }
+}
 const { defaultBrowserType, ...phone } = devices["Pixel 7"];
-Promise.allSettled([run("desktop", { viewport: { width: 1440, height: 900 } }), run("laptop", { viewport: { width: 1280, height: 680 } }), run("phone", phone)]).then((all) => {
+Promise.allSettled([run("desktop", { viewport: { width: 1440, height: 900 } }), run("laptop", { viewport: { width: 1280, height: 680 } }), run("phone", phone), hidden("desktop", { viewport: { width: 1280, height: 720 } }), hidden("phone", { ...phone, deviceScaleFactor: 1 })]).then((all) => {
   const bad = all.filter((r) => r.status === "rejected");
   bad.forEach((r) => console.error("FAIL", r.reason.message));
   console.log(bad.length ? bad.length + " failed" : "all passed");

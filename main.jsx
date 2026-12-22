@@ -281,7 +281,12 @@ const PUBLIC_SITE = !["localhost","127.0.0.1"].includes(location.hostname);
 function App() {
   const wallpaper = useWallpaper();
   const install=useInstall();
+  // Public site: a small visible YouTube player. A listener can hide it on their
+  // own device; it returns when the phone needs a tap in it to start the song.
   const [miniVideo,showMini]=state(false);
+  const [hidePlayer,setHidePlayer]=saved("hideYouTubePlayer",false);
+  const [tapNeeded,askTap]=state(false);
+  const playerCard=tapNeeded || (miniVideo && !hidePlayer);
   const [videoOpen,showVideo]=state(false);
   const [videoError,videoNotice]=state("");
   const videoHost=useRef(null);
@@ -289,10 +294,11 @@ function App() {
     player.host=videoHost.current;
     // The YouTube player is off-screen, so its problems show as ARIA messages.
     player.onVideoError=message=>{videoNotice(message);if(message)E(message)};
-    return ()=>{player.destroyVideo();player.host=null;player.onVideoError=null};
+    player.onNeedTap=()=>{askTap(true);E("Tap play in the YouTube player to start this song.")};
+    return ()=>{player.destroyVideo();player.host=null;player.onVideoError=player.onNeedTap=null};
   },[]);
   function closeVideo(){
-    player.src="";showVideo(false);showMini(false);videoNotice("");S(false);U(0);
+    player.src="";showVideo(false);showMini(false);askTap(false);videoNotice("");S(false);U(0);
     setQueueTab("");
   }
   const [following, follow] = saved("followedArtists", []);
@@ -631,7 +637,7 @@ function App() {
     // YouTube Music songs play in an off-screen YouTube player: ARIA's own
     // artwork view stays in front, as for any other song.
     // On a public website the YouTube player is shown, as YouTube requires.
-    showVideo(false);showMini(PUBLIC_SITE && !!a.embedded);videoNotice("");
+    showVideo(false);showMini(PUBLIC_SITE && !!a.embedded);askTap(false);videoNotice("");
     player.src = a.src;
     requestedSong.current = voiceRequest ? i : null;
     localStorage.position = 0;
@@ -680,7 +686,7 @@ function App() {
       E("Stream unavailable. Skipping to the next song.");
       next();
     };
-    player.onplay = () => {videoNotice("");S(true)};
+    player.onplay = () => {videoNotice("");askTap(false);S(true)};
     player.onpause = () => S(false);
     player.onended = () =>
       !manual.length && !auto && !repeat
@@ -1435,7 +1441,7 @@ function App() {
             <Headphones />
           </button>
         </header>
-        <div className={"video-dock"+(videoOpen?"":miniVideo?" video-mini":" video-offscreen")} aria-hidden={!videoOpen && !miniVideo}>
+        <div className={"video-dock"+(videoOpen?"":playerCard?" video-mini":" video-offscreen")} aria-hidden={!videoOpen && !playerCard}>
           <div className="video-surface" ref={videoHost}/>
           <div className="video-label">
             <div><strong>{t.title}</strong><small>{t.artist}</small></div>
@@ -2015,6 +2021,13 @@ function App() {
                 <Background {...wallpaper}/>
                 <VoiceSettings config={voiceConfig} change={changeVoice} />
                 <h3>Library &amp; playback</h3>
+                {PUBLIC_SITE && <section className="aria-settings">
+                  <label className="aria-toggle">
+                    <strong>Hide the YouTube player</strong>
+                    <input type="checkbox" role="switch" checked={hidePlayer} onChange={e=>setHidePlayer(e.target.checked)}/>
+                  </label>
+                  <p>On this device only. It still appears when a song needs a tap to start.</p>
+                </section>}
                 <div className="pref-links">
                 <button onClick={() => input.current.click()}>
                   <Folder />
