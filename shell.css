@@ -1,6 +1,8 @@
 /* The frame around every page: top menu, floating player, phone tab bar and
    full screen. Pages that scroll run on behind the player; others end above it. */
 .app {--player:116px;--tabs:0px;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) var(--player);transition:none}
+/* The installed app fills the phone's screen: keep clear of the camera cut-out. */
+.app {padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
 /* Clip, not hidden: scrolling to a lyric or cover must never move the frame. */
 .app,.app>section {overflow:clip}
 .app>section {grid-row:1;grid-column:1;min-height:0}

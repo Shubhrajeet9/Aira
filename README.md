@@ -1,6 +1,7 @@
 # ARIA
 
 ## What's new
+- **On phones**: the installed app fills the whole screen. ARIA keeps your place in the song after it closes, and the installed app carries on if music was playing. The notification and lock screen show ARIA's song, progress, previous, play and next. (For YouTube songs `engine.js` plays a silent sound alongside, or Chrome would show YouTube's own controls.) On phones YouTube's player stops whenever ARIA is off screen or the phone is locked (background play is part of YouTube Premium); ARIA keeps the place and continues when it is back on screen. Songs from Local Files keep playing. Test: `node media.e2e.cjs`.
 - **New home screen**: one large recommendation (as cards or a flag), rows to browse, and tiles for your mixes, recent songs, artists, radio and library. The menu is Home, Trending, Radio and Library: at the top on laptops, a tab bar on phones and tablets. **Library** holds Liked Songs, Recently Played, Albums, Local Files and playlists. Code: `Home.jsx`, `home.css`, `shell.css`.
 - **Full screen** shows the song, progress bar and controls under the cover or flag. Test: `node fullscreen.test.cjs`.
 - **All online music comes from YouTube Music** (via `ytmusicapi` on the local server, no API key needed). Songs show their real titles, singers, albums and album art, and play in full through the official YouTube player.

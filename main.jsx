@@ -67,7 +67,7 @@ import {
   Smartphone,
 } from "lucide-react";
 import { get, set } from "idb-keyval";
-import { useInstall } from "./install.js";
+import { installed, useInstall } from "./install.js";
 import "@fontsource-variable/manrope";
 import "./style.css";
 import Home, { Library, LookSwitch } from "./Home";
@@ -283,7 +283,7 @@ function App() {
   const [hidePlayer,setHidePlayer]=saved("hidePlayer",true);
   const [tapNeeded,askTap]=state(false);
   const playerCard=tapNeeded || (miniVideo && !hidePlayer);
-  const newVersion=useUpdate(()=>!player.src && !document.querySelector(".search input")?.value);
+  const newVersion=useUpdate(()=>!player.used && !document.querySelector(".search input")?.value);
   const [videoOpen,showVideo]=state(false);
   const [videoError,videoNotice]=state("");
   const videoHost=useRef(null);
@@ -350,7 +350,7 @@ function App() {
   const busy = useRef(false);
   busy.current = listening;
   // Reload after an update, but never while music plays or ARIA is listening.
-  useEffect(() => watchForUpdates(() => !player.paused || busy.current), []);
+  useEffect(() => watchForUpdates(() => !player.paused || player.wanted || busy.current), []);
   const [mode, modeSet] = state("audio"),
     [library, saveLibrary] = saved("catalog", {}),
     [auto, setAuto] = saved("autoplay", true),
@@ -457,11 +457,33 @@ function App() {
       .finally(() => R(true));
   }, []);
   useEffect(() => {
-    if (ready && t.src && !t.embedded && !player.src) {
-      player.src = t.src;
-      player.currentTime = +localStorage.position || 0;
+    if (!ready || !t.src || player.src) return;
+    // Back to the same place in the same song.
+    const saved = +localStorage.position || 0, place = t.duration && saved > t.duration - 5 ? 0 : saved;
+    const carryOn = localStorage.listening === "1" && (installed() || document.wasDiscarded);
+    player.src = t.src;
+    if (!player.src) return;
+    player.currentTime = place;
+    U(place);
+    // The app was closed while music played: carry on. If the phone refuses, Play continues from here.
+    if (carryOn) {
+      player.quiet = true;
+      if (player.video) showMini(true);
+      else sound();
+      player.play().catch(() => (player.wanted = false));
     }
   }, [ready, t.src]);
+  useEffect(() => {
+    player.onwanted = (on) => (localStorage.listening = on ? "1" : "");
+    // Phones can stop the music while ARIA is off screen. Carry on when it's back.
+    let timer;
+    const back = () => {
+      clearTimeout(timer);
+      if (!document.hidden) timer = setTimeout(() => player.wanted && player.paused && player.src && player.play().catch(() => {}), 400);
+    };
+    document.addEventListener("visibilitychange", back);
+    return () => { clearTimeout(timer); document.removeEventListener("visibilitychange", back); player.onwanted = null; };
+  }, []);
   useEffect(() => {
     player.volume = vol * (listening ? voiceSettings(voiceConfig).listenVolume / 100 : 1);
   }, [vol, listening, voiceConfig.listenVolume]);
@@ -514,6 +536,7 @@ function App() {
     const target = Math.max(0, Math.min(duration, n));
     player.currentTime = target;
     U(target);
+    tellPosition(target);
   }
   function score(i) {
     return (
@@ -530,7 +553,7 @@ function App() {
   }
   function start() {
     if(!player.video)sound();
-    else videoNotice("")
+    else {videoNotice("");showMini(true)}
     player.play().catch((e) => {
       if (e.name !== "AbortError" && !player.audio.error) {
         XF(false);
@@ -539,6 +562,21 @@ function App() {
       }
     });
   }
+  // On phones YouTube songs stop when the screen turns off, so keep it on while one plays.
+  useEffect(() => {
+    if (!playing || !player.video || !navigator.wakeLock || !matchMedia("(pointer: coarse)").matches) return;
+    let lock, over = false;
+    const hold = async () => {
+      if (document.hidden) return;
+      try {
+        lock = await navigator.wakeLock.request("screen");
+        if (over) lock.release();
+      } catch {} // low battery: the phone may refuse
+    };
+    hold();
+    document.addEventListener("visibilitychange", hold);
+    return () => { over = true; document.removeEventListener("visibilitychange", hold); lock?.release().catch(() => {}); };
+  }, [playing, id]);
   const resolving = useRef(0),
     requestedSong = useRef(null),
     retry = useRef(0);
@@ -550,10 +588,22 @@ function App() {
       album: t.album || "",
       artwork: [{ src: new URL(t.cover || "0.jpg", location.href).href, sizes: "544x544" }],
     });
-  }, [t.id]);
+  }, [t.id, t.title, t.cover]);
+  function tellPosition(position) {
+    if (!t.id || !(duration > 0)) return;
+    try {
+      navigator.mediaSession?.setPositionState?.({ duration, position: Math.min(duration, Math.max(0, position)), playbackRate: 1 });
+    } catch {}
+  }
+  useEffect(() => {
+    if (!("mediaSession" in navigator) || !t.id) return;
+    navigator.mediaSession.playbackState = playing ? "playing" : "paused";
+    tellPosition(time);
+  }, [t.id, playing, duration, Math.floor(time / 5)]);
   useEffect(() => {
     if (!("mediaSession" in navigator)) return;
     const handlers = {
+      seekto: (e) => seek(e.seekTime),
       play: () => player.paused && start(),
       pause: () => player.pause(),
       nexttrack: () => next(),

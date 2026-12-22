@@ -18,9 +18,29 @@ function youtube(){
   return api;
 }
 
+// Phones show media controls (notification, lock screen, headphones) for the
+// page that holds the sound. YouTube's player is its own page, so Chrome showed
+// YouTube's controls, without next and previous. While a YouTube song plays,
+// ARIA plays a silent sound of its own, and Chrome shows ARIA's controls.
+const chromium=/Chrome\//.test(navigator.userAgent) && "mediaSession" in navigator;
+function silence(){
+  const rate=8000,length=rate*10,view=new DataView(new ArrayBuffer(44+length)); // Chrome ignores sounds under 5 s
+  const text=(at,s)=>[...s].forEach((c,i)=>view.setUint8(at+i,c.charCodeAt(0)));
+  text(0,"RIFF");view.setUint32(4,36+length,true);text(8,"WAVEfmt ");view.setUint32(16,16,true);
+  view.setUint16(20,1,true);view.setUint16(22,1,true);view.setUint32(24,rate,true);view.setUint32(28,rate,true);
+  view.setUint16(32,1,true);view.setUint16(34,8,true);text(36,"data");view.setUint32(40,length,true);
+  new Uint8Array(view.buffer,44).fill(128);
+  const sound=document.createElement("audio");
+  sound.loop=true;
+  sound.src=URL.createObjectURL(new Blob([view],{type:"audio/wav"}));
+  return sound;
+}
+
 // One native audio element and one opt-in visible YouTube player share ARIA's transport.
 export class Engine {
   constructor() {
+    this.used=false; // has anything been played since ARIA opened?
+    this.listening=false;
     const audio=this.audio=new Audio();
     audio.preload="none";
     audio.crossOrigin="anonymous";
@@ -29,10 +49,22 @@ export class Engine {
         if(this.video)return;
         if(name==="waiting" || name==="seeking") this.onbuffering?.(true);
         if(["playing","canplay","seeked","pause","ended","error"].includes(name)) this.onbuffering?.(false);
+        if(name==="pause" && !audio.ended)this.stopped();
+        if(name==="error" || name==="ended")this.wanted=false;
         if(name==="playing") this.onplay?.();
         else this["on"+name]?.(event);
       });
     }
+  }
+  // Does the listener want music now? Stays true when the phone pauses it because
+  // ARIA left the screen, so it can carry on when ARIA is opened again.
+  get wanted(){return this.listening}
+  set wanted(value){if(this.listening!==value){this.listening=value;this.onwanted?.(value)}}
+  stopped(){if(!document.hidden)this.wanted=false}
+  controls(on){
+    if(!chromium)return;
+    if(on)(this.silent??=silence()).play().catch(()=>{});
+    else this.silent?.pause();
   }
   get src(){return this.video ? "embed:"+this.video : this.audio.getAttribute("src") || ""}
   set src(value){
@@ -41,6 +73,8 @@ export class Engine {
     this.audio.pause();
     this.video=/^embed:([\w-]{11})$/.exec(value)?.[1];
     this.offset=0;
+    if(!value)this.wanted=false;
+    if(!this.video)this.controls(false);
     if(value && !this.video && !value.startsWith("yt:"))this.audio.src=value;
     else {this.audio.removeAttribute("src");this.audio.load()}
   }
@@ -53,9 +87,11 @@ export class Engine {
     this.frame=null;
     this.video=null;
     this.active=false;
+    this.place=0;this.lost=false;
     this.host?.replaceChildren();
   }
   async play(){
+    this.wanted=this.used=true;
     if(!this.video)return this.audio.play();
     if(this.frame?.playVideo){this.frame.playVideo();this.expectStart();return}
     const token=this.token,video=this.video;
@@ -69,6 +105,8 @@ export class Engine {
       clearTimeout(this.loadTimer);
       clearInterval(this.timer);
       this.active=false;
+      this.wanted=false;
+      this.controls(false);
       this.onbuffering?.(false);
       this.onpause?.();
       this.onVideoError?.(message);
@@ -86,16 +124,27 @@ export class Engine {
           this.expectStart();
           this.timer=setInterval(()=>{
             if(token!==this.token||!this.active)return;
+            this.place=target.getCurrentTime?.()||this.place;
             this.ontimeupdate?.();
           },400);
         },
         onStateChange:({data})=>{
           if(token!==this.token)return;
           this.onbuffering?.(data===3);
-          if(data===1){clearTimeout(this.startTimer);this.active=true;this.onplay?.()}
+          // On phones YouTube's player shuts down when ARIA leaves the screen and
+          // forgets where it was. Remember for it, and go back there on return.
+          const at=this.frame?.getCurrentTime?.()||0;
+          if(data===2 && at<1 && this.place>2)this.lost=true;
+          if(data===1 && this.lost){this.lost=false;if(at<this.place-2)this.frame.seekTo(this.place,true)}
+          if(data===1){clearTimeout(this.startTimer);this.active=true;this.quiet=false;this.controls(true);this.onplay?.()}
           if(data===2||data===0){
             this.active=false;this.onpause?.();this.ontimeupdate?.();
-            if(data===0)this.onended?.();
+            if(data===2){this.stopped();this.controls(false)}
+            else {
+              this.wanted=false;
+              this.onended?.();
+              if(!this.wanted)this.controls(false); // otherwise the next song takes over
+            }
           }
         },
         onAutoplayBlocked:()=>{if(token===this.token)this.needTap()},
@@ -114,13 +163,19 @@ export class Engine {
   needTap(){
     clearTimeout(this.startTimer);
     this.onbuffering?.(false);
+    if(this.quiet){ // carrying on after a restart was refused: wait at the same place
+      const place=this.currentTime;
+      this.src=this.src;this.offset=place;
+      this.wanted=this.quiet=false;
+      return;
+    }
     this.onNeedTap?.();
   }
-  pause(){clearTimeout(this.startTimer);if(this.video)this.frame?.pauseVideo?.();else this.audio.pause()}
+  pause(){this.wanted=false;clearTimeout(this.startTimer);if(this.video)this.frame?.pauseVideo?.();else this.audio.pause()}
   get paused(){return this.video?!this.active:this.audio.paused}
-  get currentTime(){return this.video?(this.frame?.getCurrentTime?.()||this.offset):this.audio.currentTime}
+  get currentTime(){return this.video?(this.lost?this.place:this.frame?.getCurrentTime?.()||this.offset):this.audio.currentTime}
   set currentTime(value){
-    if(this.video){this.offset=value;this.frame?.seekTo?.(value,true);this.ontimeupdate?.()}
+    if(this.video){this.offset=this.place=value;this.frame?.seekTo?.(value,true);this.ontimeupdate?.()}
     else this.audio.currentTime=value;
   }
   get duration(){return this.video?this.frame?.getDuration?.():this.audio.duration}

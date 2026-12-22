@@ -15,6 +15,10 @@ window.addEventListener("beforeinstallprompt", (event) => {
 });
 window.addEventListener("appinstalled", () => tell(null));
 
+/** True in the installed app (it fills the screen on phones), false in a browser tab. */
+export const installed = () =>
+  matchMedia("(display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui)").matches || !!navigator.standalone;
+
 /** A function that opens the install dialog, or null when there's nothing to install. */
 export function useInstall() {
   const [event, setEvent] = useState(offer);
@@ -23,7 +27,7 @@ export function useInstall() {
     setEvent(offer);
     return () => listeners.delete(setEvent);
   }, []);
-  if (!event || matchMedia("(display-mode: standalone)").matches) return null;
+  if (!event || installed()) return null;
   return () => {
     tell(null); // each offer can be used once; the browser sends another if declined
     event.prompt();
