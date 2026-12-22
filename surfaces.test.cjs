@@ -47,8 +47,8 @@ const assert=require('node:assert/strict');
    await p.locator('.queue-body h3').waitFor();
    await p.locator('.listen-nav').getByText('Up next',{exact:true}).click();
   }
-  await click('.queue-body [title="Remove"]');
-  await click('.queue-body .row:nth-last-child(2) [title="Move to front"]');
+  await p.locator('.queue-body .grip').first().press('Delete');
+  await p.locator('.queue-body .grip').last().press('ArrowUp');
   await p.keyboard.press('Escape');
   if(width<740)await click('.mobile');
   await click('.settings');await shot('settings',width);

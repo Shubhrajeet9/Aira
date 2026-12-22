@@ -20,6 +20,8 @@ import Lyrics from "./lyrics";
 
 import "./utilities.css";
 
+import QueueList from "./QueueList";
+import { useUpdate } from "./update";
 import { CoverDeck } from "./components/ui/cover-deck";
 import Tactile from "./Tactile";
 import React, { useState as state, useEffect, useRef } from "react";
@@ -57,7 +59,6 @@ import {
   Import,
   Sunset,
   Check,
-  ArrowUp,
   Menu,
   SlidersHorizontal,
   ExternalLink,
@@ -286,6 +287,7 @@ function App() {
   const [hidePlayer,setHidePlayer]=saved("hidePlayer",true);
   const [tapNeeded,askTap]=state(false);
   const playerCard=tapNeeded || (miniVideo && !hidePlayer);
+  const newVersion=useUpdate(()=>!player.src && !document.querySelector(".search input")?.value);
   const [videoOpen,showVideo]=state(false);
   const [videoError,videoNotice]=state("");
   const videoHost=useRef(null);
@@ -924,7 +926,44 @@ function App() {
       />
     </div>
   );
-  function rows(ids, q = false, stationStart = false, inline = false) {
+  // Dropping a song among radio picks keeps the picks above it in that order too.
+  function moveInQueue(key, to) {
+    const next = upcoming.filter((i) => i !== key);
+    next.splice(to, 0, key);
+    const last = Math.max(to, ...next.map((i, at) => (i !== key && manual.includes(i) ? at : -1)));
+    const kept = next.slice(0, last + 1);
+    remember(kept.map(find));
+    Q([...kept, ...manual.filter((i) => !kept.includes(i))]);
+  }
+  function removeFromQueue(key) {
+    const at = manual.indexOf(key);
+    Q(manual.filter((i) => i !== key));
+    omit((prev) => [...prev, key]);
+    return { key, at };
+  }
+  function restoreToQueue({ key, at }) {
+    omit((prev) => prev.filter((i) => i !== key));
+    if (at >= 0) Q((prev) => [...prev.slice(0, at), key, ...prev.slice(at).filter((i) => i !== key)]);
+  }
+  const queueSong = (a) => (
+    <>
+      <button className="track" onClick={() => play(a.id, manual.filter((x) => x !== a.id), a)}>
+        <img src={a.cover || fallbackFor(a.id)} draggable={false} onError={(e) => retryArtwork(e.currentTarget, a)} />
+        <span>
+          {a.title}
+          <small>
+            {a.explicit ? "🅴 " : ""}
+            {a.catalogArtist ? a.catalogArtist+" · Upload by "+a.artist : a.artist}
+            {a.variant && " · "+a.variant}
+            {!manual.includes(a.id) && " · "+(ranked.find(x=>x.a.id===a.id)?.reason||"Radio")}
+            {a.album && a.album !== a.title ? " · " + a.album : ""}
+          </small>
+        </span>
+      </button>
+      <small>{fmt(a.duration)}</small>
+    </>
+  );
+  function rows(ids, stationStart = false, inline = false) {
     return ids
       .map(find)
       .filter(Boolean)
@@ -935,9 +974,9 @@ function App() {
             onClick={() =>
               play(
                 a.id,
-                q ? manual.filter(x=>x!==a.id) : stationStart ? [] : arr.slice(i + 1).map((x) => x.id),
+                stationStart ? [] : arr.slice(i + 1).map((x) => x.id),
                 a,
-                !q && !inline,
+                !inline,
               )
             }
           >
@@ -951,36 +990,18 @@ function App() {
                 {a.explicit ? "🅴 " : ""}
                 {a.catalogArtist ? a.catalogArtist+" · Upload by "+a.artist : a.artist}
                 {a.variant && " · "+a.variant}
-                {q && !manual.includes(a.id) && " · "+(ranked.find(x=>x.a.id===a.id)?.reason||"Radio")}
                 {a.album && a.album !== a.title ? " · " + a.album : ""}
               </small>
             </span>
           </button>
-          {!q && <code>{a.quality}</code>}
+          <code>{a.quality}</code>
           <small>{fmt(a.duration)}</small>
-          {q ? (
-            <>
-              <B
-                icon={ArrowUp}
-                label="Move to front"
-                click={() => Q([a.id,...manual.filter(key=>key!==a.id)])}
-              />
-              <B
-                icon={X}
-                label="Remove"
-                click={() => {Q(manual.filter(key=>key!==a.id));omit(prev=>[...prev,a.id])}}
-              />
-            </>
-          ) : (
-            <>
-              {heart(a.id)}
-              <B
-                icon={Ellipsis}
-                label={"Options for " + a.title}
-                click={() => M(a)}
-              />
-            </>
-          )}
+          {heart(a.id)}
+          <B
+            icon={Ellipsis}
+            label={"Options for " + a.title}
+            click={() => M(a)}
+          />
         </div>
       ));
   }
@@ -1281,7 +1302,7 @@ function App() {
               close={() => queueTab ? setQueueTab("Up next") : showLyrics(false)}
             />
   );
-  const upcoming = queueTab ? queue.filter(i=>find(i)) : [];
+  const upcoming = queueTab ? [...new Set(queue)].filter(i=>find(i)) : [];
   const matchesQuery = a => a && searchWords.every(w=>[a.title,a.artist,a.catalogArtist,a.album].join(" ").toLowerCase().includes(w));
   const again = query && !col ? [...new Set(past)].filter(i=>matchesQuery(find(i))).slice(0,4) : [];
   const libraryHits = query && category==="Library" ? [...new Set([...ids,...likes,...past,...Object.values(lists).flat()])].filter(i=>matchesQuery(find(i))) : [];
@@ -1484,7 +1505,7 @@ function App() {
                   <div className="queue-body" key={queueTab}>
                   {queueTab==="Related" ? <>
                     <h3>More like {t.title}</h3>
-                    {related.length ? rows(related,false,false,true) : <p>No related tracks available yet.</p>}
+                    {related.length ? rows(related,false,true) : <p>No related tracks available yet.</p>}
                   </> : <>
                     <div className="queue-label">
                       <div><small>Coming up</small><h3>{upcoming.length} {upcoming.length===1?"track":"tracks"}</h3></div>
@@ -1498,7 +1519,8 @@ function App() {
                     </button>
                     {t.audioId && <button className="lookup" onClick={()=>{modeSet("audio");showResults((t.catalogTitle||t.title)+" "+performer(t))}}>Find other versions <ChevronRight/></button>}
                     {!upcoming.length && <p>{auto && t.id ? radioStatus || "No similar streams available. Add songs from the track menu." : "Add songs from the track menu to build your queue."}</p>}
-                    {rows(upcoming,true)}
+                    <QueueList songs={upcoming.map(find)} renderSong={queueSong}
+                      onMove={moveInQueue} onRemove={removeFromQueue} onRestore={restoreToQueue}/>
                     <button className="station-action" onClick={()=>{setAuto(true);omit([])}}><Radio/>Start radio</button>
                   </>}
                   </div>}
@@ -1763,7 +1785,7 @@ function App() {
                         {category==="All" && <button className="ghost" onClick={()=>setCategory("YouTube Music")}>See all <ChevronRight/></button>}
                       </div>
                       <small>Plays in a visible YouTube player inside ARIA. Some recordings may block playback.</small>
-                      {rows((found?.youtube||[]).slice(0,category==="All"?3:30).map(a=>a.id),false,true)}
+                      {rows((found?.youtube||[]).slice(0,category==="All"?3:30).map(a=>a.id),true)}
                       {!loading && found && !found.youtube?.length && <p>No YouTube Music results available.</p>}
                     </section>}
                   {query && !col && showGroup("Songs") && !found?.youtube?.length && !!found?.recordings?.length &&
@@ -1892,7 +1914,6 @@ function App() {
                               .filter((a) => a.audioId)
                               .slice(0, allSongs ? 30 : 6)
                               .map((a) => a.id),
-                            false,
                             true,
                           )
                         )}
@@ -2160,6 +2181,8 @@ function App() {
           </div>
         </div>
       )}
+      {newVersion && <div className="update-pill" role="status">A new version of ARIA is ready
+        <button onClick={()=>location.reload()}>Update</button></div>}
       {error && <div className="toast" role="status">{error}</div>}
     </div>
   );

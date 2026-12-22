@@ -125,3 +125,25 @@
 }
 /* Room to scroll the last songs or lyrics clear of the card. */
 @media(min-width:761px){.video-mini ~ main .queue-body {padding-bottom:225px}}
+
+/* Up next: drag to reorder, swipe to remove */
+.queue-hint{margin:2px 2px 6px;font-size:12px;color:var(--dim)}
+.queue-list{position:relative}
+.queue-item{position:relative;overflow:hidden;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.queue-item img{-webkit-user-drag:none}
+.queue-item .grip{cursor:grab;touch-action:none}
+.queue-item .row{transform:translateX(var(--swipe,0));transition:transform .18s ease-out}
+.queue-item.swiping .row{transition:none}
+.queue-bin{position:absolute;top:4px;bottom:4px;right:0;width:0;display:flex;align-items:center;justify-content:center;overflow:hidden;border-radius:12px;background:#ffffff1c;color:#fff}
+.queue-bin[data-side=left]{right:auto;left:0}
+.queue-bin svg{width:18px;flex:none}
+.will-remove .queue-bin{background:#c5163a}
+.queue-list.sorting,.queue-list.sorting *{cursor:grabbing}
+.queue-list.sorting .queue-item:not(.lifted){transition:transform .16s ease-out}
+.queue-item.lifted{z-index:2;border-radius:12px;background:#2c2830;box-shadow:0 10px 28px #0008}
+.queue-undo{position:sticky;bottom:0;z-index:3;display:flex;align-items:center;gap:12px;margin-top:10px;padding:10px 10px 10px 16px;border-radius:14px;background:#2c2830;box-shadow:0 8px 24px #0008;font-size:13px}
+.queue-undo span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.queue-undo button{padding:7px 14px;border-radius:20px;background:#ffffff1c;font-weight:700}
+.update-pill{position:fixed;z-index:60;left:50%;bottom:calc(112px + 2vh);transform:translateX(-50%);display:flex;align-items:center;gap:12px;padding:8px 8px 8px 18px;border-radius:28px;background:#2c2830;box-shadow:0 8px 28px #0009;font-size:14px;white-space:nowrap}
+.update-pill button{padding:8px 16px;border-radius:20px;background:var(--a);color:#fff;font-weight:700}
+@media(prefers-reduced-motion:reduce){.queue-item,.queue-item .row{transition:none!important}}

@@ -33,7 +33,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
   await p.locator("footer [title=Next]").click();
   assert.equal(await p.locator(".record-meta strong").innerText(),"Manual");
   await p.locator(".queue-body .row").first().waitFor();
-  await p.locator(".queue-body [title=Remove]").first().click();
+  await p.locator(".queue-body .grip").first().press("Delete");
   assert.equal(await rows.count(),0);
   console.log("Radio filters, manual priority, autoplay toggling, next and removal passed");
  }finally{await b.close()}
