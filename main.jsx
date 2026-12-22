@@ -25,6 +25,7 @@ import Tactile from "./Tactile";
 import React, { useState as state, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
+  Download,
   House,
   Compass,
   Radio,
@@ -70,6 +71,7 @@ import {
   Smartphone,
 } from "lucide-react";
 import { get, set } from "idb-keyval";
+import { useInstall } from "./install.js";
 import "@fontsource-variable/manrope";
 import "./style.css";
 import { Background, ClassicHome, useWallpaper } from "./Appearance";
@@ -277,6 +279,7 @@ function hydrate(t) {
 }
 function App() {
   const wallpaper = useWallpaper();
+  const install=useInstall();
   const [videoOpen,showVideo]=state(false);
   const [videoError,videoNotice]=state("");
   const videoHost=useRef(null);
@@ -1343,6 +1346,10 @@ function App() {
             <span className="nav-label">{name}</span>
           </button>
         ))}
+        {install && <button title="Install ARIA" className="settings install" onClick={install}>
+          <Download />
+          <span className="nav-label">Install ARIA</span>
+        </button>}
         <button title="Settings" className="settings" onClick={() => {N(false); M("Settings")}}>
           <Settings2 />
           <span className="nav-label">Settings</span>

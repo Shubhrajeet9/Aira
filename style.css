@@ -113,6 +113,9 @@ aside .settings {
   margin-top: auto;
   padding-top: 22px;
 }
+aside .install + .settings {
+  margin-top: 0;
+}
 section {
   min-width: 0;
   display: flex;
