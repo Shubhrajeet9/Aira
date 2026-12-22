@@ -1,0 +1,33 @@
+{
+  "dependencies": {
+    "@fontsource-variable/manrope": "^5.3.2",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "idb-keyval": "^6.3.0",
+    "lucide-react": "^1.94.0",
+    "motion": "^15.0.3",
+    "music-metadata": "^13.6.1",
+    "playwright": "^1.66.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwindcss": "^4.3.5",
+    "three": "^0.187.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
+    "vosk-browser": "^0.0.8"
+  },
+  "scripts": {
+    "build": "vite build",
+    "start": "python server.py",
+    "dev": "vite"
+  },
+  "devDependencies": {
+    "prettier": "^3.10.3"
+  },
+  "overrides": {
+    "vosk-browser": {
+      "uuid": "11.1.1"
+    }
+  }
+}

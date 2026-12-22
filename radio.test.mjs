@@ -1,0 +1,18 @@
+import {stationFor,searchTerm,mixes,artistKey} from "./radio.mjs";
+import assert from "node:assert/strict";
+const make=(id,title,artist,fields={})=>({id,title,artist,src:"/"+id,region:"Punjabi",...fields});
+const seed=make(1,"Softly","Karan Aujla"), match=make(2,"One Love","Shubh",{radioMatch:true});
+const other=make(3,"Wavy","Karan Aujla");
+const options={past:[],likes:[],hidden:[],score:()=>0,dial:45,find:()=>null};
+const list=[other,match,make(4,"One Love","Shubh"),make(5,"Podcast","Shubh"),make(6,"Other","X",{region:"Hindi",related:true}),seed];
+assert.deepEqual(stationFor(seed,list,options).map(x=>x.a.id),[2,3]);
+assert.deepEqual(stationFor(seed,list,{...options,hidden:[artistKey(match)]}).map(x=>x.a.id),[3]);
+assert.deepEqual(stationFor(seed,list,{...options,hidden:[3],past:[2],find:()=>match}),[]);
+assert.equal(searchTerm("केसरिया"),"kesariya");
+assert.equal(searchTerm("ਮਿੱਟੀ ਦੀ ਖੁਸ਼ਬੂ"),"mitti di khushboo");
+assert.equal(searchTerm("झिंगाट"),"zingaat");
+assert.equal(searchTerm("mitti di khooshboo"),"mitti di khushboo");
+const sections=mixes({history:[seed,match,other],station:[match,other],trending:[],seed,score:()=>4,hidden:[]});
+assert.ok(sections.some(s=>s.title==="Your daily mix"));
+assert.ok(sections.some(s=>s.title==="On repeat"));
+console.log("Radio ranking, hidden artists, regional matching, repeats and daily mix passed");

@@ -1,0 +1,93 @@
+/* Detail pages replace the search view until Back. */
+.app .collection {padding-top:18px;max-width:1320px;margin-inline:auto}
+.app .collection>.ghost {padding:8px 0;background:none;gap:6px;color:var(--dim)}
+.app .collection>.ghost:hover {color:white}
+.app .collection .hero {align-items:center;gap:clamp(18px,3vw,46px);margin:20px 0 34px}
+.app .collection .hero>div {flex:1}
+.app .collection .hero h2 {font-size:clamp(32px,4.2vw,64px);line-height:1.1;letter-spacing:-.05em;margin:8px 0}
+.app .collection .hero p {margin:0 0 18px}
+.app .collection .eyebrow {letter-spacing:.16em;text-transform:uppercase;font-size:11px;font-weight:800}
+.app .collection .actions {gap:10px;flex-wrap:wrap;overflow-wrap:normal}
+.app .collection .hero .actions button {width:auto;height:42px;min-width:max-content;border-radius:30px;padding:0 20px;gap:8px;white-space:nowrap;flex:none;font-size:14px;justify-content:center}
+.app .collection .hero .actions .follow {background:transparent;border-color:#fff5}
+.app .collection .hero .actions .follow[aria-pressed=true] {background:#ffffff21}
+.app .collection .hero .actions button:hover {filter:brightness(1.2)}
+.app .collection .hero .actions button:not(.primary):hover {background:#fff2}
+.app .collection .hero :is(img,.monogram) {width:clamp(148px,16vw,224px);aspect-ratio:1;flex:none;object-fit:cover;border-radius:18px}
+.app .collection .hero .round,.app .topcard .round {border-radius:50%}
+.monogram {display:grid;place-items:center;background:linear-gradient(135deg,#80584e,#462639 68%,#221f2c);font-size:36px;font-weight:800;text-transform:uppercase}
+.topcard .monogram {width:120px;aspect-ratio:1;border-radius:10px;flex:none}
+.song-heading {font-size:20px;letter-spacing:-.03em;margin:0;padding-bottom:12px;border-bottom:1px solid var(--line)}
+/* One fixed title and one scrolling body for long dialogs. */
+#root .app .panel:is([data-page="Up next"],[data-page="Settings"]) {
+  display:flex;flex-direction:column;overflow:hidden;padding:0;
+  width:min(94vw,570px);max-height:min(88dvh,820px);border-radius:26px;scrollbar-gutter:auto;
+  box-shadow:0 28px 100px #0007,inset 0 1px #fff1;
+}
+#root .app .panel[data-page="Up next"] {width:min(94vw,620px)}
+#root .app .panel:has(.sheet-scroll)>.between:first-child {
+  position:static;flex:none;padding:19px 24px;margin:0;box-shadow:none;background:none;
+  border-radius:0;border-bottom:1px solid var(--line);backdrop-filter:none;
+}
+#root .app .panel:has(.sheet-scroll)>.between h2 {font-size:24px;letter-spacing:-.04em}
+.panel:has(.sheet-scroll)>.between button,.current-track>button {
+ width:34px;height:34px;justify-content:center;border-radius:50%;background:#ffffff10;flex:none
+}
+.panel:has(.sheet-scroll)>.between button:hover,.current-track>button:hover {background:#fff3}
+.sheet-scroll {overflow:auto;overscroll-behavior:contain;padding:20px 24px 24px;min-height:0;scrollbar-width:thin;scrollbar-color:#ffffff38 transparent}
+.sheet-scroll h3,.preferences legend,.pref-detail summary {font-size:15px;letter-spacing:-.015em;font-weight:750;margin:0}
+.preferences legend {padding:0;margin-bottom:12px}
+.preferences .aria-settings {margin:0 0 22px;padding:16px 18px;border-radius:18px}
+.preferences .aria-settings p {line-height:1.55}
+.preferences>h3 {margin:0 0 10px}
+.pref-links,.pref-detail {background:#ffffff07;border:1px solid var(--line);border-radius:15px;overflow:hidden}
+.pref-links button,.pref-detail summary,.pref-detail button {width:100%;padding:14px 16px;text-align:left;gap:12px;cursor:pointer}
+.pref-links svg:last-child {margin-left:auto;color:var(--dim);width:16px}
+.pref-links button+button {border-top:1px solid var(--line)}
+.pref-links button:hover,.pref-detail summary:hover,.pref-detail button:hover {background:#fff1}
+.pref-detail {margin-top:10px}
+.pref-detail summary {display:flex;align-items:center;justify-content:space-between;font-size:14px;font-weight:650}
+.pref-detail summary::after {content:"";width:7px;height:7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin-right:5px}
+.pref-detail[open] summary::after {transform:rotate(225deg)}
+.panel .pref-detail .between {display:grid;grid-template-columns:34px minmax(0,1fr) 48px;gap:10px;margin:8px 16px;font-variant-numeric:tabular-nums;font-size:13px;white-space:nowrap}
+.queue-label {display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.queue-label small,.queue-body .row>small {font-variant-numeric:tabular-nums}
+.auto-switch {font-size:13px;gap:8px}
+.auto-switch i {width:34px;padding:3px;border-radius:20px;background:#ffffff30}
+.auto-switch i::before {display:block;content:"";width:14px;height:14px;border-radius:50%;background:white;box-shadow:0 1px 3px #0003}
+.auto-switch[aria-pressed=true] i {background:var(--a)}
+.auto-switch[aria-pressed=true] i::before {margin-left:auto;background:#17171c}
+.current-track {display:flex;align-items:center;gap:15px;padding:14px;border:1px solid #ffffff17;border-radius:18px;background:linear-gradient(110deg,#ffffff14,#ffffff06);margin-bottom:24px}
+.current-track img {width:74px;height:74px;object-fit:cover;border-radius:11px}
+.current-track>div {min-width:0;flex:1}
+.current-track strong,.current-track small {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.current-track strong {font-size:17px;letter-spacing:-.03em}
+.current-track small {margin-top:3px}
+.current-track .lookup {font-size:12px;font-weight:700;color:var(--a);margin-top:7px;gap:3px}
+.lookup svg {width:14px;height:14px}
+.current-track>button {background:#fff;color:#121214;width:40px;height:40px}
+.current-track>button:hover {background:#ddd}
+.current-track>button svg {fill:currentColor;width:17px}
+.app .panel .queue-body .row {gap:8px;padding:10px 0}
+.queue-body .row>button:not(.track) {width:34px;height:34px;flex:none;justify-content:center;border-radius:50%;color:var(--dim)}
+.queue-body .row>button:not(.track):hover {background:#fff2;color:white}
+.queue-body .row svg {width:17px}
+.queue-body .row>small {width:44px;text-align:right;margin-right:6px}
+.queue-body .track img {flex:none}
+.station-action {justify-content:center;width:100%;padding:13px;margin-top:16px;border-radius:28px;background:#fff1;gap:10px}
+@media(max-width:600px){
+ .app .collection .hero {flex-direction:column;text-align:center;margin:10px 0 26px;gap:14px}
+ .app .collection .hero>div {max-width:100%}
+ .app .collection .actions {justify-content:center;gap:7px}
+ .app .collection .hero .actions button {padding:0 13px;height:39px;font-size:13px}
+ .app .topcard .monogram {width:80px}
+ .sheet-scroll {padding:16px}
+ #root .app .panel:has(.sheet-scroll)>.between:first-child {padding:14px 16px}
+ .app .panel .queue-body .row {gap:3px}
+ .queue-body .row>small {display:none}
+ .queue-body .row .track {gap:9px}
+ .current-track {padding:10px;gap:10px}
+ .current-track img {width:52px;height:52px}
+ .current-track strong {font-size:15px}
+ .current-track .lookup {font-size:11px}
+}

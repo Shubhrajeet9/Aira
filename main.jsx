@@ -1,0 +1,2140 @@
+import {mixes,searchTerm,stationFor,performer,blocked,artistKey} from "./radio.mjs";
+import { matchRecording } from "./speech.mjs";
+import Flag from "./Flag";
+import {
+  artists,
+  audioTracks,
+  fallbackFor,
+  homeShelves,
+  everything,
+  smart,
+  collection,
+} from "./audio";
+import { Flags } from "./extras";
+import { VoiceAssistant } from "./voice/VoiceAssistant.jsx";
+import { watchForUpdates } from "./update-check.js";
+import { VoiceSettings } from "./voice/VoiceSettings.jsx";
+import { DEFAULTS as VOICE_DEFAULTS, normalizeConfig as voiceSettings } from "./voice/config.mjs";
+import { Engine } from "./engine";
+import Lyrics from "./lyrics";
+
+import "./utilities.css";
+
+import { CoverDeck } from "./components/ui/cover-deck";
+import Tactile from "./Tactile";
+import React, { useState as state, useEffect, useRef } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  House,
+  Compass,
+  Radio,
+  Heart,
+  Disc3,
+  Clock3,
+  Folder,
+  Plus,
+  Settings2,
+  Search,
+  ChevronLeft,
+  ChevronRight,
+  Play,
+  Pause,
+  Shuffle,
+  Repeat,
+  Repeat1,
+  SkipBack,
+  SkipForward,
+  Volume2,
+  VolumeX,
+  ListMusic,
+  Maximize2,
+  Minimize2,
+  Ellipsis,
+  RadioReceiver,
+  AudioLines,
+  X,
+  Import,
+  Sunset,
+  Check,
+  ArrowUp,
+  Menu,
+  SlidersHorizontal,
+  ExternalLink,
+  Music2,
+  Headphones,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Flame,
+  MicVocal,
+  Guitar,
+  Smartphone,
+} from "lucide-react";
+import { get, set } from "idb-keyval";
+import "@fontsource-variable/manrope";
+import "./style.css";
+import { Background, ClassicHome, useWallpaper } from "./Appearance";
+import "./themes.css";
+import "./surfaces.css";
+import "./listening.css";
+
+const idle = {
+  id: 0,
+  title: "Nothing playing",
+  artist: "Search or pick a trending song",
+  cover: "0.jpg",
+  quality: "—",
+  duration: 0,
+};
+const nav = [
+  [House, "Home"],
+  [Flame, "Trending"],
+  [Radio, "Radio"],
+  [Heart, "Liked Songs"],
+  [Clock3, "Recently Played"],
+  [Disc3, "Albums"],
+  [Folder, "Local Files"],
+];
+const fmt = (n) =>
+  Math.floor((n || 0) / 60) +
+  ":" +
+  String(Math.floor(n || 0) % 60).padStart(2, "0");
+const player = new Engine();
+const playbackClock = () => player.currentTime || 0;
+const SEARCHING = "Searching…";
+async function recoverSaved(track, signal) {
+  // Older entries may credit the uploader. Search by title first.
+  const norm = (s) => (s || "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+  const results = await audioTracks(track.title, null, signal);
+  const candidates = results.filter((x) =>
+    norm(x.title) === norm(track.title) &&
+    (!track.duration || Math.abs(x.duration - track.duration) <= 4)
+  );
+  const credited = candidates.find((x) =>
+    norm(track.artist) && x.artist?.split(",").some((name) => norm(name) === norm(track.artist))
+  );
+  const match = credited;
+  return match ? { ...match, id: track.id } : null;
+}
+function CatalogArt({item}) {
+  const [failed, setFailed] = state([]);
+  const artist = item.kind === "artist";
+  const src = [item.photo,item.cover,...(item.covers || []),item.tracks?.[0]?.cover].filter(Boolean)
+    .flatMap(url=>url.startsWith("https://") && item.quality!=="Audius" ? [url,"/api/img?u="+encodeURIComponent(url)] : [url])
+    .find(url=>!failed.includes(url));
+  const initials=(item.name || item.title || "ARIA").split(/\s+/).slice(0,2).map(word=>word[0]).join("");
+  return src ? <img className={artist?"round":""} src={src} alt="" onError={()=>setFailed(prev=>[...prev,src])}/>
+    : <span aria-hidden="true" className={"monogram"+(artist?" round":"")}>{initials}</span>;
+}
+
+function retryArtwork(img, track) {
+  const src = img.getAttribute("src");
+  const fallback = fallbackFor(track.id);
+  if (src === fallback) return;
+  if (track.quality==="Audius") {
+    const candidates=[...new Set([track.cover,...(track.covers||[]),fallback].filter(Boolean))];
+    const index=candidates.indexOf(src);
+    img.src=index<0 ? fallback : candidates[index+1] || fallback;
+    return;
+  }
+  img.src = src?.startsWith("https://") && track.audioId
+    ? "/api/img?u=" + encodeURIComponent(src)
+    : fallback;
+}
+
+let ctx,
+  analyser,
+  filters = [],
+  sleep;
+function sound() {
+  if (!ctx) {
+    ctx = new AudioContext();
+    analyser = ctx.createAnalyser();
+    let node = ctx.createMediaElementSource(player.audio);
+    filters = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000].map(
+      (f) => {
+        let eq = ctx.createBiquadFilter();
+        eq.type = "peaking";
+        eq.frequency.value = f;
+        node.connect(eq);
+        node = eq;
+        return eq;
+      },
+    );
+    node.connect(analyser);
+    analyser.connect(ctx.destination);
+  }
+  ctx.resume();
+}
+const B = ({ icon: I, label, on, click, cls = "" }) => (
+  <button
+    title={label}
+    aria-label={label}
+    className={cls + (on ? " active" : "")}
+    onClick={click}
+  >
+    <I />
+  </button>
+);
+function slider(v, max, fn, label, step = 0.01) {
+  return (
+    <input
+      type="range"
+      aria-label={label}
+      value={v}
+      max={max || 1}
+      step={step}
+      onChange={(e) => fn(+e.target.value)}
+      style={{ "--pos": (100 * v) / (max || 1) + "%" }}
+    />
+  );
+}
+function SeekBar({ time, duration, seek, wave }) {
+  const [preview, setPreview] = state(null);
+  const [waiting, setWaiting] = state(false);
+  useEffect(() => {
+    let timer;
+    player.onbuffering = (active) => {
+      clearTimeout(timer);
+      if (active) timer = setTimeout(() => setWaiting(true), 800);
+      else setWaiting(false);
+    };
+    return () => {
+      clearTimeout(timer);
+      player.onbuffering = null;
+    };
+  }, []);
+  const pointer = useRef(null);
+  const value = preview ?? time;
+  function position(e) {
+    const { left, width } = e.currentTarget.getBoundingClientRect();
+    // The thumb centre travels between two half-thumb insets.
+    const fraction = (e.clientX - left - 5) / Math.max(1, width - 10);
+    return duration * Math.min(1, Math.max(0, fraction));
+  }
+  function cancel() {
+    pointer.current = null;
+    setPreview(null);
+  }
+  return (
+    <div className={wave?"seek stereo-seek":"seek"} aria-busy={waiting}
+      style={wave ? {"--played":100*value/(duration||1)+"%"} : undefined}>
+      {wave}
+      {waiting && preview === null && <span className="seek-wait" role="status">Buffering…</span>}
+      {wave ? <span>{fmt(value)}</span> : fmt(value)}
+      <input
+        type="range"
+        aria-label="Seek"
+        aria-valuetext={fmt(value) + " of " + fmt(duration)}
+        title="Seek with ← or → by 5 seconds"
+        min={0}
+        max={duration}
+        step={0.01}
+        value={value}
+        style={{ "--pos": (100 * value) / (duration || 1) + "%" }}
+        onPointerDown={(e) => {
+          if (!e.isPrimary || e.button !== 0) return;
+          e.preventDefault();
+          e.currentTarget.focus({ preventScroll: true });
+          e.currentTarget.setPointerCapture(e.pointerId);
+          pointer.current = e.pointerId;
+          setPreview(position(e));
+        }}
+        onPointerMove={(e) => {
+          if (pointer.current === e.pointerId) setPreview(position(e));
+        }}
+        onPointerUp={(e) => {
+          if (pointer.current !== e.pointerId) return;
+          cancel();
+          seek(position(e));
+        }}
+        onLostPointerCapture={cancel}
+        onPointerCancel={cancel}
+        onChange={(e) => {
+          if (pointer.current === null) seek(e.target.valueAsNumber);
+        }}
+      />
+      {wave ? <span>{fmt(duration)}</span> : fmt(duration)}
+    </div>
+  );
+}
+function saved(k, v) {
+  let [a, b] = state(() => JSON.parse(localStorage.getItem(k) ?? "null") ?? v);
+  useEffect(() => {
+    try {
+      localStorage.setItem(k, JSON.stringify(a));
+    } catch {
+      console.warn("Storage full. Changes are session only.");
+    }
+  }, [a]);
+  return [a, b];
+}
+function hydrate(t) {
+  return {
+    ...t,
+    cover: t.art ? URL.createObjectURL(t.art) : "8.jpg",
+    src: URL.createObjectURL(t.file),
+  };
+}
+function App() {
+  const wallpaper = useWallpaper();
+  const [videoOpen,showVideo]=state(false);
+  const [videoError,videoNotice]=state("");
+  const videoHost=useRef(null);
+  useEffect(()=>{
+    player.host=videoHost.current;
+    // The YouTube player is off-screen, so its problems show as ARIA messages.
+    player.onVideoError=message=>{videoNotice(message);if(message)E(message)};
+    return ()=>{player.destroyVideo();player.host=null;player.onVideoError=null};
+  },[]);
+  function closeVideo(){
+    player.src="";showVideo(false);videoNotice("");S(false);U(0);
+    setQueueTab("");
+  }
+  const [following, follow] = saved("followedArtists", []);
+  const [coverHome, setCoverHome] = state(false);
+  const [local, L] = state([]),
+    [ready, R] = state(false),
+    [id, select] = saved("playing", 0),
+    [manual, Q] = saved("queue", []),
+    [hidden, hide] = saved("radioFeedback", []),
+    [omitted, omit] = state([]),
+    [suggestions, suggest] = state([]),
+    [recentQueries, saveQueries] = saved("recentQueries", []),
+    [past, H] = saved("history", []),
+    [played, setPlayed] = saved("queuePlayed", 0),
+    [likes, F] = saved("likes", []),
+    [lists, P] = saved("lists", {}),
+    [collapsed, collapse] = saved("sidebarCollapsed", false),
+    [analog, A] = saved("analog", false),
+    [vol, V] = saved("volume", 0.7),
+    [taste, T] = saved("taste", {}),
+    [dial, D] = saved("dial", 45);
+  const [playing, S] = state(false),
+    [time, U] = state(0),
+    [page, G] = state("Home"),
+    [back, J] = state([]),
+    [modal, M] = state(""),
+    [query, Y] = state(""),
+    [queueTab, setQueueTab] = state(""),
+    [category, setCategory] = state("All"),
+    [error, E] = state(""),
+    [repeat, W] = state(0),
+    [shuffle, Z] = state(false),
+    [offset, O] = state(0),
+    [full, XF] = state(false),
+    [drawer, N] = state(false),
+    [online, C] = state([]),
+    [loading, LD] = state(""),
+    [eq, EQ] = state(Array(10).fill(0)),
+    [lyricsOn, showLyrics] = state(false),
+    [network, setNetwork] = state([]);
+  useEffect(() => {
+    fetch("/api/health")
+      .then((r) => r.json())
+      .then((h) => setNetwork(h.network || []))
+      .catch(() => {});
+  }, []);
+  const input = useRef(),
+    search = useRef(),
+    serial = useRef(0);
+  const [voiceConfig, changeVoice] = saved("ariaConfig", VOICE_DEFAULTS);
+  const [listening, duck] = state(false);
+  const busy = useRef(false);
+  busy.current = listening;
+  // Reload after an update, but never while music plays or ARIA is listening.
+  useEffect(() => watchForUpdates(() => !player.paused || busy.current), []);
+  const [mode, modeSet] = state("audio"),
+    [library, saveLibrary] = saved("catalog", {}),
+    [auto, setAuto] = saved("autoplay", true),
+    flow = useRef(),
+    [radioStatus, setRadioStatus] = state("");
+
+  const [chartArtists,setChartArtists]=state([]);
+  useEffect(()=>{
+    const ac=new AbortController();
+    fetch("/api/charts/india",{signal:ac.signal}).then(r=>r.json()).then(items=>{
+      if(Array.isArray(items))setChartArtists(items);
+    }).catch(()=>{});
+    return ()=>ac.abort();
+  },[]);
+  const [pool, setPool] = state({}),
+    [shelves, setShelves] = state([]),
+    [shelfState, setShelfState] = state("Loading the latest songs…");
+  function remember(tracks) {
+    tracks = tracks.filter((a) => a && a.audioId);
+    if (!tracks.length) return;
+    saveLibrary((prev) => {
+      const next = { ...prev };
+      for (const a of tracks) {
+        delete next[a.id];
+        next[a.id] = a;
+      }
+      const keys = Object.keys(next);
+      for (const k of keys.slice(0, Math.max(0, keys.length - 600)))
+        if (!likes.includes(k) && !Object.values(lists).some((l) => l.includes(k)))
+          delete next[k];
+      return next;
+    });
+  }
+  function keep(tracks) {
+    setPool((prev) => ({
+      ...prev,
+      ...Object.fromEntries(tracks.filter(Boolean).map((a) => [a.id, a])),
+    }));
+  }
+  useEffect(() => {
+    let alive = true;
+    homeShelves()
+      .then((list) => {
+        if (!alive) return;
+        setShelves(list);
+        keep(list.flatMap((x) => x.tracks));
+        setShelfState(list.length ? "" : "No charts available right now.");
+      })
+      .catch(() => alive && setShelfState("Couldn't reach YouTube Music. Check your connection and the ARIA server."));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  let all = [
+      ...local,
+      ...Object.values(pool).filter((a) => !library[a.id]),
+      ...Object.values(library).filter(a=>!/^\/?[1-8]\.wav$/.test(a.src)).map((a) =>
+        a.src && !String(a.src).startsWith("yt:")
+          ? { ...a, ...Object.fromEntries(Object.entries(pool[a.id] || {}).filter(
+              ([key, value]) => ["artist", "album", "cover", "artistId", "duration","catalogArtist","video","catalogTitle","region","genre","mood"].includes(key) && value
+            )) }
+          : {
+              id: a.id,
+              title: a.title,
+              artist: a.artist,
+              duration: a.duration,
+              cover: a.cover || fallbackFor(a.id),
+              quality: "Saved",
+              legacy: true,
+            },
+      ),
+    ],
+    find = (i) => all.find((t) => t.id === i),
+    original = find(id) || idle,
+    t = original.catalogArtist ? {...original,artist:original.catalogArtist} : original,
+    duration = Number.isFinite(player.duration) && player.duration > 0
+      ? player.duration : t.duration || 1;
+  useEffect(() => {
+    if (!t.legacy) return;
+    const controller = new AbortController();
+    recoverSaved(t, controller.signal).then((match) => {
+      if (match && !controller.signal.aborted) remember([match]);
+    }).catch(() => {});
+    return () => controller.abort();
+  }, [t.id, t.legacy]);
+  function go(p) {
+    setQueueTab("");
+    showLyrics(false);
+    setCol(null);
+    setCoverHome(false);
+    J([...back, page]);
+    G(p);
+    Y("");
+    N(false);
+    XF(false);
+    A(false);
+    M("");
+    document.querySelector("main").scrollTop = 0;
+  }
+  useEffect(() => {
+    get("songs")
+      .then((files) => L((files || []).map(hydrate)))
+      .catch(() => E("Local storage unavailable"))
+      .finally(() => R(true));
+  }, []);
+  useEffect(() => {
+    if (ready && t.src && !t.embedded && !player.src) {
+      player.src = t.src;
+      player.currentTime = +localStorage.position || 0;
+    }
+  }, [ready, t.src]);
+  useEffect(() => {
+    player.volume = vol * (listening ? voiceSettings(voiceConfig).listenVolume / 100 : 1);
+  }, [vol, listening, voiceConfig.listenVolume]);
+  const searchDelay = useRef();
+  const inFlight = useRef(null);
+  useEffect(() => {
+    if (!query.trim()) {
+      inFlight.current?.abort?.abort();
+      serial.current++;
+      LD("");
+      return;
+    }
+    searchDelay.current = setTimeout(() => catalog(mode, query), 450);
+    return () => clearTimeout(searchDelay.current);
+  }, [query, mode]);
+  // Manual requests always precede a replaceable, seed-specific radio tail.
+  const ranked=React.useMemo(()=>stationFor(t,t.embedded?suggestions:[...suggestions,...local],{
+    past,likes,find,dial,score,hidden,recentQueries
+  }),[t.id,suggestions,local,past,likes,dial,taste,hidden,recentQueries]);
+  const station=ranked.map(x=>x.a.id).filter(i=>!omitted.includes(i));
+  const queue=auto ? [...manual,...station.filter(i=>!manual.includes(i))] : manual;
+  const waiting=useRef(false);
+  useEffect(()=>{
+    suggest([]);omit([]);waiting.current=false;
+    if(!t.audioId){setRadioStatus("");return}
+    const abort=new AbortController();
+    setRadioStatus("Finding similar tracks…");
+    const params=new URLSearchParams({artist:performer(t),region:t.region||"",video:t.video||"",title:t.title,seconds:Math.round(t.duration||0)});
+    const candidates=t.embedded
+      ? fetch("/api/youtube/radio/"+encodeURIComponent(t.video),{signal:abort.signal}).then(r=>r.json())
+      : audioTracks("",t.audioId,abort.signal,null,params);
+    candidates
+      .then(songs=>{
+        if(abort.signal.aborted)return;
+        keep(songs);suggest(songs);setRadioStatus("");
+      }).catch(()=>{if(!abort.signal.aborted)setRadioStatus("Radio unavailable. Your queue is still playable.")});
+    return ()=>abort.abort();
+  },[t.audioId,t.video]);
+  useEffect(()=>{
+    if(waiting.current && auto && station.length && (player.audio.ended || player.video)){
+      waiting.current=false;next();
+    }
+  },[suggestions,auto]);
+  function exclude(value){
+    hide(prev=>[...new Set([...prev,value])]);M("");
+    E("Removed from recommendations. Reset in Radio.");
+  }
+  function seek(n) {
+    if (!player.src || !Number.isFinite(n)) return;
+    const target = Math.max(0, Math.min(duration, n));
+    player.currentTime = target;
+    U(target);
+  }
+  function score(i) {
+    return (
+      (likes.includes(i) ? 3 : 0) +
+      (taste[i] || 0) +
+      (taste[i + "h" + Math.floor(new Date().getHours() / 6)] || 0) -
+      (past.slice(0, 6).includes(i) * dial) / 10
+    );
+  }
+  function radio() {
+    return station.length ? station : [...new Set([...likes,...past,...local.map(a=>a.id)])]
+      .filter(i=>i!==id && find(i)?.src && !blocked(find(i),hidden))
+      .sort((a,b)=>score(b)-score(a));
+  }
+  function start() {
+    if(!player.video)sound();
+    else videoNotice("")
+    player.play().catch((e) => {
+      if (e.name !== "AbortError" && !player.audio.error) {
+        XF(false);
+        if(player.video)E(e.message);
+        else E("This recording is unavailable. Try another result.");
+      }
+    });
+  }
+  const resolving = useRef(0),
+    requestedSong = useRef(null),
+    retry = useRef(0);
+  useEffect(() => {
+    if (!("mediaSession" in navigator) || !t.id) return;
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: t.title,
+      artist: t.artist,
+      album: t.album || "",
+      artwork: [{ src: new URL(t.cover || "0.jpg", location.href).href, sizes: "544x544" }],
+    });
+  }, [t.id]);
+  useEffect(() => {
+    if (!("mediaSession" in navigator)) return;
+    const handlers = {
+      play: () => player.paused && start(),
+      pause: () => player.pause(),
+      nexttrack: () => next(),
+      previoustrack: () =>
+        time > 4 || !past.length ? seek(0) : play(past[0], [id, ...manual], undefined, false, null, -1),
+    };
+    for (const [k, fn] of Object.entries(handlers))
+      try {
+        navigator.mediaSession.setActionHandler(k, fn);
+      } catch {}
+  });
+  async function play(i, q = manual.filter((n) => n !== i), supplied, openQueue = false, voiceRequest = null, step = 0) {
+    const token = ++resolving.current;
+    let a = supplied?.id===id && find(i) ? find(i) : supplied || find(i);
+    if ((a?.legacy || a?.audioId) && !a.embedded && !a.exactChart) {
+      const clean = (x) =>
+        x
+          .normalize("NFKD")
+          .toLowerCase()
+          .replace(/[^\p{L}\p{N}]/gu, "");
+      const match = local.find(
+        (f) =>
+          f.quality === "Lossless" &&
+          ((a.isrc && a.isrc === f.isrc) ||
+            (clean(a.title) === clean(f.title) &&
+              clean(a.artist) === clean(f.artist) &&
+              Math.abs(a.duration - f.duration) < 2)),
+      );
+      if (match) {
+        a = match;
+        i = a.id;
+        E("Playing matching local lossless file");
+      }
+    }
+    if (!a) return;
+    if (a.legacy) {
+      const query = a.title;
+      try {
+        const match = await recoverSaved(a);
+        if (resolving.current !== token) return;
+        if (match) {
+          a = match;
+          i = a.id;
+          remember([a]);
+        }
+      } catch {}
+      if (resolving.current !== token) return;
+      if (!a.src) {
+        M("");
+        leaveArtwork();
+        A(false);
+        showResults(query);
+        modeSet("audio");
+        E("Choose an available audio version for this saved track.");
+        return;
+      }
+    }
+    const key = id + "h" + Math.floor(new Date().getHours() / 6),
+      delta = time > duration * 0.7 ? 2 : time > 1 && time < 15 ? -1 : 0;
+    T({
+      ...taste,
+      [id]: (taste[id] || 0) + delta,
+      [key]: (taste[key] || 0) + delta,
+      [i]: i === id ? (taste[i] || 0) + delta + 1 : (taste[i] || 0) + 0.2,
+    });
+    if (id && id !== i) H([id, ...past.filter((x) => x !== id)].slice(0, 250));
+    if (i !== id || openQueue || supplied) setPlayed(step && id ? Math.max(0, played + step) : 0);
+    if(!step) retry.current=0;
+    waiting.current=false;
+    Q(q);
+    if(i!==id){suggest([]);omit([])}
+    select(i);
+    if (a.audioId) {
+      keep([a]);
+      remember([a]);
+    }
+    if (openQueue && !full && !queueTab) setQueueTab("Up next");
+    // YouTube Music songs play in an off-screen YouTube player: ARIA's own
+    // artwork view stays in front, as for any other song.
+    showVideo(false);videoNotice("");
+    player.src = a.src;
+    requestedSong.current = voiceRequest ? i : null;
+    localStorage.position = 0;
+    U(0);
+    start();
+  }
+  const preload=queue.length && playing && duration-time<25 ? find(queue[0])?.src : "";
+  useEffect(()=>{
+    if(!preload || !preload.startsWith("/api/audio/") || navigator.connection?.saveData)return;
+    const audio=document.createElement("audio");
+    audio.preload="metadata";audio.src=preload;
+    return ()=>{audio.removeAttribute("src");audio.load()};
+  },[preload]);
+  function next() {
+    const q = manual.filter(i=>find(i) && i!==id);
+    const first=q[0] || (auto && station[0]);
+    if (!first) {
+      waiting.current=!!(auto && (player.audio.ended || player.video) && radioStatus);
+      return;
+    }
+    play(first, q.slice(1), undefined, false, null, 1);
+  }
+  function toggle() {
+    if (t.legacy) return play(id, manual);
+    if (!player.src) {
+      if (t.src) return play(id, manual);
+      const first = shelves[0]?.tracks;
+      if (first?.length)
+        return play(first[0].id, first.slice(1).map((x) => x.id), first[0]);
+      return E("Search for a song to start listening.");
+    }
+    player.paused ? start() : player.pause();
+  }
+  useEffect(() => {
+    player.ontimeupdate = () => {
+      if(player.currentTime>3)retry.current=0;
+      U(player.currentTime);
+      localStorage.position = player.currentTime;
+    };
+    player.onerror = () => {
+      S(false);
+      if (!t.audioId) return E("This file can't be played.");
+      if (requestedSong.current===t.id || !auto || !queue.some(i=>i!==id && find(i)) || retry.current>=3)
+        return E("Stream unavailable. Choose another recording.");
+      retry.current++;
+      E("Stream unavailable. Skipping to the next song.");
+      next();
+    };
+    player.onplay = () => {videoNotice("");S(true)};
+    player.onpause = () => S(false);
+    player.onended = () =>
+      !manual.length && !auto && !repeat
+        ? S(false)
+        : repeat === 1
+          ? play(id, manual)
+          : repeat === 2
+            ? play(queue[0] || id, [...queue.slice(1), id])
+            : next();
+    function key(e) {
+      if (
+        (e.key === "ArrowLeft" || e.key === "ArrowRight") &&
+        !e.defaultPrevented && !e.altKey && !e.ctrlKey && !e.metaKey &&
+        !e.target.isContentEditable &&
+        (e.target.matches?.(".seek input") ||
+          (!e.target.closest?.("input, textarea, select, [role=slider], [role=dialog], .shade") &&
+            !document.querySelector(".shade"))) &&
+        player.src
+      ) {
+        e.preventDefault();
+        const seconds = e.shiftKey ? 10 : 5;
+        seek(player.currentTime + (e.key === "ArrowRight" ? seconds : -seconds));
+        return;
+      }
+      if (e.key === "Escape") {
+        M("");
+        N(false);
+        if (!modal && !drawer) {
+          if (full) leaveArtwork();
+          else if (queueTab) setQueueTab("");
+          else if (lyricsOn) showLyrics(false);
+          else if (analog) A(false);
+          else if (col) { serial.current++; setCol(null); }
+          else if (query) updateSearch("");
+          else setCoverHome(false);
+        }
+      }
+      if (e.ctrlKey && e.key === "b") {
+        e.preventDefault();
+        collapse((c) => !c);
+      }
+      if (e.ctrlKey && e.key === "k") {
+        e.preventDefault();
+        M("");
+        if (full) leaveArtwork();
+        N(false);
+        if (full) requestAnimationFrame(() => search.current.select());
+        else search.current.select();
+      }
+      if (
+        e.code === "Space" &&
+        !["INPUT", "BUTTON"].includes(e.target.tagName)
+      ) {
+        e.preventDefault();
+        toggle();
+      }
+    }
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  });
+  useEffect(() => {
+    if (error) {
+      let tm = setTimeout(() => E(""), 3600);
+      return () => clearTimeout(tm);
+    }
+  }, [error]);
+  async function upload(e) {
+    try {
+      let files = Array.from(e.target.files),
+        stored = (await get("songs")) || [],
+        { parseBlob } = await import("music-metadata");
+      for (let file of files) {
+        let key = file.name + file.size;
+        if (stored.some((s) => s.id === key)) continue;
+        try {
+          let { common: c, format: f } = await parseBlob(file, {
+              duration: true,
+            }),
+            pic = c.picture?.[0];
+          stored.unshift({
+            file,
+            id: key,
+            title: c.title || file.name.replace(/\.[^.]+$/, ""),
+            artist: c.artist || "Unknown artist",
+            album: c.album,
+            isrc: c.isrc?.[0],
+            duration: f.duration,
+            quality: f.lossless ? "Lossless" : "Local",
+            art: pic && new Blob([pic.data], { type: pic.format }),
+          });
+        } catch {
+          E("Could not read " + file.name);
+        }
+      }
+      await set("songs", stored);
+      L(stored.map(hydrate));
+      go("Local Files");
+    } catch {
+      E("Import failed. Check available browser storage.");
+    }
+    e.target.value = "";
+  }
+  const [found, setFound] = state(null),
+    [col, setCol] = state(null),
+    [allSongs, setAllSongs] = state(false);
+  async function catalog(kind, key) {
+    clearTimeout(searchDelay.current);
+    key = key.trim();
+    if (!key || (inFlight.current?.key === key && inFlight.current.n === serial.current)) return;
+    setCol(null);
+    setAllSongs(false);
+    let n = ++serial.current;
+    inFlight.current?.abort?.abort();
+    inFlight.current = {key,n};
+    LD(SEARCHING);
+    C([]);
+    setFound(null);
+    try {
+      inFlight.current.abort=new AbortController();
+      const term=searchTerm(key)||key;
+      const r = await everything(term,AbortSignal.any([inFlight.current.abort.signal,AbortSignal.timeout(18000)])).catch(() => null);
+      if (n !== serial.current) return;
+      if (!r) throw Error("Search unavailable");
+      if(r.songs?.length)saveQueries(prev=>[term,...prev.filter(x=>x!==term)].slice(0,12));
+      if (n !== serial.current) return;
+      keep([...(r.songs || []),...(r.youtube||[])]);
+      if (r.top?.kind === "song") keep([r.top]);
+      C(r.songs || []);
+      setFound(r);
+      LD(r.top || r.youtube?.length || r.songs?.length || r.recordings?.length ? "" : "No matching stream found. Try another spelling or import the song.");
+    } catch {
+      if (n === serial.current)
+        LD("Search unavailable. Check that the ARIA server is running.");
+    } finally {
+      if (inFlight.current?.n === n) inFlight.current = null;
+    }
+  }
+  async function openItem(item) {
+    if (item.kind === "song") return play(item.id, [], item, true);
+    const n = ++serial.current;
+    setCol({ ...item, tracks: null });
+    document.querySelector("main").scrollTop = 0;
+    try {
+      const r = await collection(item);
+      if (n !== serial.current) return;
+      keep(r.tracks);
+      setCol({
+        ...item,
+        title: item.title || item.name || r.title,
+        artist: item.artist || r.artist,
+        year: item.year || r.year,
+        cover: item.cover || item.photo || r.cover,
+        tracks: r.tracks,
+      });
+    } catch {
+      if (n === serial.current) setCol({ ...item, tracks: [], failed: true });
+    }
+  }
+  function playAlbum(first,rest) {
+    return play(first, rest, undefined, true);
+  }
+  function playList(list, shuffled = false) {
+    if (!list?.length) return;
+    const order = shuffled ? [...list].sort(() => Math.random() - 0.5) : list;
+    play(order[0].id, order.slice(1).map((x) => x.id), order[0], true);
+  }
+  function rail(title, items, round = false) {
+    if (!items?.length) return null;
+    return (
+      <section className="shelf">
+        <h2>{title}</h2>
+        <div className={"cards rail" + (round ? " round" : "")}>
+          {items.map((a) => (
+            <button key={a.id} onClick={() => openItem(a)}>
+              <div className="cover">
+                <img
+                  loading="lazy"
+                  src={a.cover || a.photo}
+                  alt=""
+                  onError={(e) => retryArtwork(e.currentTarget,a)}
+                />
+                <Play />
+              </div>
+              <span className="name">{a.title || a.name}</span>
+              <small>
+                {a.kind === "artist"
+                  ? "Artist"
+                  : [a.type, a.artist, a.year].filter(Boolean).join(" · ")}
+              </small>
+            </button>
+          ))}
+        </div>
+      </section>
+    );
+  }
+  const heart = (i) => (
+    <B
+      icon={Heart}
+      label={likes.includes(i) ? "Unlike" : "Like"}
+      on={likes.includes(i)}
+      click={() => {
+        if (!likes.includes(i)) remember([find(i)]);
+        F(likes.includes(i) ? likes.filter((a) => a !== i) : [i, ...likes]);
+      }}
+    />
+  );
+  const controls = (
+    <div className="controls">
+      <B
+        icon={Shuffle}
+        label="Shuffle queue"
+        on={shuffle}
+        click={() => {
+          Z(!shuffle);
+          Q([...queue].sort(() => Math.random() - 0.5));
+        }}
+      />
+      <B
+        icon={SkipBack}
+        label="Previous"
+        click={() =>
+          time > 4 || !past.length ? seek(0) : play(past[0], [id, ...manual], undefined, false, null, -1)
+        }
+      />
+      <B
+        cls="play"
+        icon={playing ? Pause : Play}
+        label={playing ? "Pause" : "Play"}
+        click={toggle}
+      />
+      <B icon={SkipForward} label="Next" click={next} />
+      <B
+        icon={repeat === 1 ? Repeat1 : Repeat}
+        label={["Repeat off", "Repeat one", "Repeat queue"][repeat]}
+        on={repeat}
+        click={() => W((repeat + 1) % 3)}
+      />
+    </div>
+  );
+  function rows(ids, q = false, stationStart = false, inline = false) {
+    return ids
+      .map(find)
+      .filter(Boolean)
+      .map((a, i, arr) => (
+        <div className={"row " + (id === a.id ? "current" : "")} key={i}>
+          <button
+            className="track"
+            onClick={() =>
+              play(
+                a.id,
+                q ? manual.filter(x=>x!==a.id) : stationStart ? [] : arr.slice(i + 1).map((x) => x.id),
+                a,
+                !q && !inline,
+              )
+            }
+          >
+            <img
+              src={a.cover || fallbackFor(a.id)}
+              onError={(e) => retryArtwork(e.currentTarget, a)}
+            />
+            <span>
+              {a.title}
+              <small>
+                {a.explicit ? "🅴 " : ""}
+                {a.catalogArtist ? a.catalogArtist+" · Upload by "+a.artist : a.artist}
+                {a.variant && " · "+a.variant}
+                {q && !manual.includes(a.id) && " · "+(ranked.find(x=>x.a.id===a.id)?.reason||"Radio")}
+                {a.album && a.album !== a.title ? " · " + a.album : ""}
+              </small>
+            </span>
+          </button>
+          {!q && <code>{a.quality}</code>}
+          <small>{fmt(a.duration)}</small>
+          {q ? (
+            <>
+              <B
+                icon={ArrowUp}
+                label="Move to front"
+                click={() => Q([a.id,...manual.filter(key=>key!==a.id)])}
+              />
+              <B
+                icon={X}
+                label="Remove"
+                click={() => {Q(manual.filter(key=>key!==a.id));omit(prev=>[...prev,a.id])}}
+              />
+            </>
+          ) : (
+            <>
+              {heart(a.id)}
+              <B
+                icon={Ellipsis}
+                label={"Options for " + a.title}
+                click={() => M(a)}
+              />
+            </>
+          )}
+        </div>
+      ));
+  }
+  const searchWords=React.useMemo(()=>query ? searchTerm(query).split(/\s+/) : [],[query]);
+  let ids = query
+    ? all
+        .filter((a) => !a.legacy && !a.audioId)
+        .filter(a=>searchWords.every(w=>[a.title,a.artist,a.album].join(" ").toLowerCase().includes(w)))
+        .map((a) => a.id)
+    : lists[page] ||
+      {
+        "Recently Played": [...new Set(past)],
+        "Liked Songs": likes,
+        "Local Files": local.map((a) => a.id),
+        Radio: radio(),
+      }[page] ||
+      all.map((a) => a.id);
+  function shelf({ title, tracks }) {
+    return (
+      <section className="shelf" key={title}>
+        <div className="between">
+          <h2>{title}</h2>
+          <button
+            className="ghost"
+            onClick={() =>
+              play(tracks[0].id, tracks.slice(1).map((x) => x.id), tracks[0])
+            }
+          >
+            <Play />
+            Play all
+          </button>
+        </div>
+        <div className="cards rail">
+          {tracks.map((a, i) => (
+            <button
+              key={a.id}
+              className={id === a.id ? "current" : ""}
+              onClick={() =>
+                a.id === id
+                  ? toggle()
+                  : play(a.id, tracks.slice(i + 1).map((x) => x.id), a)
+              }
+            >
+              <div className="cover">
+                <img
+                  loading="lazy"
+                  src={a.cover||fallbackFor(a.id)}
+                  alt=""
+                  onError={(e) => retryArtwork(e.currentTarget,a)}
+                />
+                {id === a.id && playing ? <Pause /> : <Play />}
+              </div>
+              <span className="name">{a.title}</span>
+              <small>{a.catalogArtist||a.artist}</small>
+            </button>
+          ))}
+        </div>
+      </section>
+    );
+  }
+  const picks = [
+    ...new Set([...likes, ...past, ...station]),
+  ]
+    .filter((i) => find(i)?.audioId)
+    .sort((a, b) => score(b) - score(a))
+    .slice(0, 8);
+  const [gallery, view] = saved("gallery", "Cards");
+  const [center, focusCover] = state(0);
+  const featured = [
+    ...new Set([
+      id,
+      ...queue.slice(0, 12),
+      ...station,
+      ...picks,
+      ...(shelves[0]?.tracks || []).map((a) => a.id),
+      ...local.map((a) => a.id),
+      ...shelves.slice(1).flatMap((x) => x.tracks.slice(0, 3).map((a) => a.id)),
+    ]),
+  ]
+    .map(find)
+    .filter(a=>a?.id && a.src && !blocked(a,hidden))
+    .slice(0, 30)
+    .map((a) => ({
+      id: String(a.id),
+      song: a,
+      title: a.title,
+      subtitle: a.artist,
+      imageSrc: a.cover,
+      imageAlt: a.title,
+    }));
+  useEffect(() => {
+    focusCover(0);
+  }, [id, page]);
+  const personal=React.useMemo(()=>mixes({
+    history:[...new Set([...past,...likes])].map(find).filter(Boolean),
+    station:station.map(find).filter(Boolean),trending:shelves[0]?.tracks||[],seed:t,score,hidden
+  }),[ranked,shelves,hidden,omitted]);
+  const [albumFlags, setAlbumFlags] = saved("flags", false);
+  const [searchFlags, setSearchFlags] = saved("searchFlags", false);
+  const [flags,setFlags] = query ? [searchFlags,setSearchFlags] : [albumFlags,setAlbumFlags];
+  const request = useRef(0),
+    muted = useRef(0.7);
+  // Show search results, as the voice search button does. The assistant also
+  // uses this when it isn't sure which recording you meant.
+  function updateSearch(term) {
+    setQueueTab(""); setCategory("All");
+    clearTimeout(searchDelay.current);
+    serial.current++;
+    if (full) leaveArtwork();
+    M(""); N(false); A(false); XF(false); showLyrics(false);
+    setCol(null); setFound(null); C([]); LD(""); Y(term);
+    document.querySelector("main")?.scrollTo(0,0);
+  }
+  function showResults(term) {
+    updateSearch(term);
+    if (term === query) catalog(mode, term);
+  }
+  const offerResults = (term) => ({
+    text: "Here's what I found for " + term,
+    speak: true,
+    start: () => showResults(term),
+  });
+  async function voice(c) {
+    const n = ++request.current;
+    const pct = (v) => Math.round(v * 100) + "%";
+    switch (c.type) {
+      case "pause":
+        if (!player.paused) player.pause();
+        return "Paused";
+      case "resume":
+        if (player.paused || !player.src) toggle();
+        return "Playing " + t.title;
+      case "next":
+        next();
+        return "Next song";
+      case "previous":
+        time > 4 || !past.length ? seek(0) : play(past[0], [id, ...manual], undefined, false, null, -1);
+        return "Previous song";
+      case "restart":
+        seek(0);
+        if (player.paused) start();
+        return "From the top";
+      case "seek":
+        seek(Math.max(0, Math.min(duration - 1, time + c.delta)));
+        return (c.delta > 0 ? "Forward " : "Back ") + Math.abs(c.delta) + " seconds";
+      case "volume":
+        V(Math.max(0, Math.min(1, c.value)));
+        return "Volume " + pct(c.value);
+      case "volumeBy": {
+        const v = Math.max(0, Math.min(1, vol + c.delta));
+        V(v);
+        return "Volume " + pct(v);
+      }
+      case "mute":
+        muted.current = vol || muted.current;
+        V(0);
+        return "Muted";
+      case "unmute":
+        V(muted.current || 0.7);
+        return "Unmuted";
+      case "like":
+        if (!t.id) return { text: "Nothing is playing.", speak: true };
+        remember([t]);
+        F([...new Set([id, ...likes])]);
+        return { text: "Added " + t.title + " to Liked Songs", speak: true };
+      case "unlike":
+        F(likes.filter((x) => x !== id));
+        return "Removed from Liked Songs";
+      case "shuffle":
+        Z(c.on);
+        if (c.on) Q([...queue].sort(() => Math.random() - 0.5));
+        return "Shuffle " + (c.on ? "on" : "off");
+      case "repeat":
+        W(c.mode);
+        return ["Repeat off", "Repeating this song", "Repeating the queue"][c.mode];
+      case "sleepTimer":
+        clearTimeout(sleep);
+        if (!c.minutes) return { text: "Sleep timer cancelled", speak: true };
+        sleep = setTimeout(() => player.pause(), c.minutes * 60000);
+        return { text: "Okay, music will stop in " + c.minutes + " minutes", speak: true };
+      case "lyrics":
+        setQueueTab("");
+        M(""); N(false);
+        if (full) leaveArtwork();
+        A(false);
+        XF(false);
+        showLyrics(c.on);
+        return c.on ? "Showing lyrics" : "Lyrics hidden";
+      case "nowPlaying":
+        return t.id
+          ? { text: "This is " + t.title + " by " + t.artist, speak: true }
+          : { text: "Nothing is playing right now.", speak: true };
+      case "radio":
+        if (!t.audioId) return { text: "Play a song first, then ask for more like it.", speak: true };
+        setAuto(true);
+        return {text: station.length ? "Queued songs like "+t.title : "Looking for more like "+t.title,speak:true};
+      case "playSomething": {
+        const list = station.length ? station.map(find).filter(Boolean) : shelves[0]?.tracks;
+        if (!list?.length) return { text: "Trending songs are still loading.", speak: true };
+        const pick = 0;
+        return {
+          text: "Playing " + list[pick].title + " by " + list[pick].artist,
+          speak: true,
+          after: () =>
+            play(list[pick].id, [], list[pick]),
+        };
+      }
+      case "unclear":
+        return {text:"I missed that. Please say the song title and artist.",speak:true,retry:true};
+      case "play": {
+        const term = c.query;
+        const match = !c.artist && matchRecording(term,local,c);
+        if (match && !c.artist)
+          return { text: "Playing " + match.title, speak: true, start: () => play(match.id, [], match, false, c) };
+        try {
+          // Resolve a specific recording without waiting for a radio queue.
+          const songs = c.artist || /^(album|playlist|songs by|radio) /.test(term)
+            ? [] : await audioTracks(term, null, AbortSignal.timeout(6000)).catch(() => []);
+          if (n !== request.current) return "";
+          const exact = matchRecording(term,songs.filter(a=>!a.variant).map(a=>a.catalogArtist?
+            {...a,title:a.catalogTitle,artist:a.catalogArtist,original:a}:a),c);
+          const r = exact ? {tracks:[exact.original||exact], say: exact.title + " by " + exact.artist} : await smart(term, c.artist);
+          if (n !== request.current) return "";
+          if (!r.tracks?.length) return offerResults(term);
+          // The catalog may return an unrelated top hit even for nonsense input.
+          if (!exact && !c.artist && !/^(album|playlist|songs by|radio) /.test(term)) {
+            const directArtist = r.kind==="artist" && !c.performer && !c.guess &&
+              r.say?.replace(/^songs by /i,"").toLowerCase()===term.toLowerCase();
+            // Not sure it's the right recording: let the user pick, like voice search.
+            if (!directArtist && !matchRecording(term,[r.tracks[0]],c)) return offerResults(term);
+          }
+          keep(r.tracks);
+          return {
+            text: "Playing " + r.say,
+            speak: true,
+            start: () =>
+              play(r.tracks[0].id, r.tracks.slice(1).map((x) => x.id), r.tracks[0], false, c.artist ? null : c),
+          };
+        } catch {
+          return { text: "I couldn't load that. Try the song or artist again.", speak: true, retry: true };
+        }
+      }
+    }
+    return { text: "Sorry, I didn't catch that.", speak: true };
+  }
+  function expandArtwork() {
+    if(videoOpen){videoHost.current?.querySelector("iframe")?.requestFullscreen?.().catch(()=>E("Use the video fullscreen button."));return}
+    XF(true);
+    document
+      .querySelector(".app")
+      .requestFullscreen?.()
+      .catch(() => {});
+  }
+  function leaveArtwork() {
+    XF(false);
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  }
+  useEffect(() => {
+    function changed() {
+      if (!document.fullscreenElement) XF(false);
+    }
+    document.addEventListener("fullscreenchange", changed);
+    return () => document.removeEventListener("fullscreenchange", changed);
+  }, []);
+  const visibleArt = t.cover || fallbackFor(t.id);
+  const artworkSwitch = (
+    <div className="tabs artwork-switch" role="group" aria-label="Artwork style">
+      {["Cards", "Flags"].map(style=>(
+        <button key={style} aria-pressed={gallery===style}
+          className={gallery===style?"selected":""} onClick={()=>view(style)}>
+          {style}
+        </button>
+      ))}
+    </div>
+  );
+  const home = page === "Home" && !query;
+  const stereo=analog && !full && !queueTab;
+  const progress=<SeekBar key={id} time={time} duration={t.id ? duration : 0} seek={seek}/>;
+  const lyricPane = (
+            <Lyrics
+              track={t}
+              clock={playbackClock}
+              guitar={!queueTab && lyricsOn === "guitar"}
+              recording={t.file ? JSON.stringify([t.id,t.file.lastModified]) : player.src}
+              duration={duration}
+              seek={(n) => {
+                seek(n);
+                if (player.paused) start();
+              }}
+              playing={playing}
+              close={() => queueTab ? setQueueTab("Up next") : showLyrics(false)}
+            />
+  );
+  const upcoming = queueTab ? queue.filter(i=>find(i)) : [];
+  const matchesQuery = a => a && searchWords.every(w=>[a.title,a.artist,a.catalogArtist,a.album].join(" ").toLowerCase().includes(w));
+  const again = query && !col ? [...new Set(past)].filter(i=>matchesQuery(find(i))).slice(0,4) : [];
+  const libraryHits = query && category==="Library" ? [...new Set([...ids,...likes,...past,...Object.values(lists).flat()])].filter(i=>matchesQuery(find(i))) : [];
+  const showGroup = name => category==="All" || category===name;
+  const artistTracks = found?.top?.kind==="artist" ? online.filter(a=>a.artist?.toLowerCase().split(/, | & /).includes(found.top.name?.toLowerCase())) : [];
+  const related = queueTab==="Related" ? station.filter(i=>i!==id && find(i)) : [];
+  return (
+    <div
+      data-theme="classic"
+      className={
+        "app" + (full ? " artwork-only" : "") + (collapsed ? " collapsed" : "")
+      }
+    >
+      {!full && wallpaper.url &&
+        <img className="custom-wallpaper" alt="" src={wallpaper.url} />}
+      <img
+        className="aura"
+        alt=""
+        key={String(t.id) + ":" + center + visibleArt}
+        src={
+          (home && coverHome && !analog && !full && center
+            ? featured[center]?.imageSrc
+            : null) || visibleArt
+        }
+      />
+      <input
+        hidden
+        ref={input}
+        type="file"
+        multiple
+        accept="audio/*,.flac,.m4a"
+        onChange={upload}
+      />
+      {drawer && <div className="shade" onClick={() => N(false)} />}
+      <aside className={drawer ? "open" : ""}>
+        <div className="brandbar">
+          <button className="brand" onClick={() => go("Home")}>
+            <AudioLines /> <span className="nav-label">ARIA</span>
+          </button>
+          <B
+            cls="collapser"
+            icon={collapsed ? PanelLeftOpen : PanelLeftClose}
+            label={collapsed ? "Expand sidebar (Ctrl+B)" : "Collapse sidebar (Ctrl+B)"}
+            click={() => collapse(!collapsed)}
+          />
+        </div>
+        {nav.map(([Icon, name], i) => (
+          <React.Fragment key={name}>
+            {i === 3 && <h5>Your library</h5>}
+            <button
+              title={name}
+              className={page === name && !query && !analog && !lyricsOn ? "chosen" : ""}
+              onClick={() => go(name)}
+            >
+              <Icon />
+              <span className="nav-label">{name}</span>
+            </button>
+          </React.Fragment>
+        ))}
+        <h5 className="between">
+          <span className="nav-label">Playlists</span>
+          <B
+            icon={Plus}
+            label="Create playlist"
+            click={() => {N(false); M("New playlist")}}
+          />
+        </h5>
+        {Object.entries(lists).map(([name, list]) => (
+          <button
+            key={name}
+            title={name}
+            className={page === name ? "chosen" : ""}
+            onClick={() => go(name)}
+          >
+            <img src={find(list[0])?.cover || "0.jpg"} />
+            <span className="nav-label">{name}</span>
+          </button>
+        ))}
+        <button title="Settings" className="settings" onClick={() => {N(false); M("Settings")}}>
+          <Settings2 />
+          <span className="nav-label">Settings</span>
+        </button>
+      </aside>
+      <section className={videoOpen ? "video-open"+(queueTab?" with-radio":"") : ""}>
+        <header>
+          <B cls="mobile" icon={Menu} label="Menu" click={() => N(true)} />
+          <B
+            cls="back"
+            icon={ChevronLeft}
+            label="Back"
+            click={() => {
+              if (queueTab) return setQueueTab("");
+              if (lyricsOn) return showLyrics(false);
+              if (analog) return A(false);
+              if (col) { serial.current++; return setCol(null); }
+              if (query) return updateSearch("");
+              if (coverHome) return setCoverHome(false);
+              G(back.at(-1) || "Home");
+              J(back.slice(0, -1));
+              A(false);
+              XF(false);
+              Y("");
+            }}
+          />
+          <label className="search">
+            {loading === SEARCHING && query.trim()
+              ? <span className="search-spinner" role="status" aria-label="Searching songs" />
+              : <Search />}
+            <input
+              ref={search}
+              placeholder="Search songs, artists, albums"
+              value={query}
+              onChange={(e) => updateSearch(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.nativeEvent.isComposing && query.trim()) {
+                  setQueueTab(""); showLyrics(false); A(false); XF(false); N(false); M("");
+                  catalog(mode, query);
+                }
+              }}
+            />
+            {query ? (
+              <B icon={X} label="Clear search" click={() => updateSearch("")} />
+            ) : (
+              <kbd>Ctrl K</kbd>
+            )}
+          </label>
+          <VoiceAssistant
+            config={voiceConfig}
+            change={changeVoice}
+            search={showResults}
+            titles={all.map((track) => track.title).filter(Boolean).slice(0, 200)}
+            duck={duck}
+            command={voice}
+            notify={E}
+          />
+          <div className="modes">
+            {["Signature", "Walkman"].map((s, i) => (
+              <button
+                key={s}
+                aria-label={s}
+                className={analog === !!i ? "selected" : ""}
+                onClick={() => {
+                  showLyrics(false);
+                  setQueueTab(""); A(!!i);
+                  XF(false);
+                }}
+              >
+                {i ? <RadioReceiver /> : <AudioLines />}
+                <span>{s}</span>
+              </button>
+            ))}
+          </div>
+          <button
+            title="Audio settings"
+            className="avatar"
+            onClick={() => {N(false); M("Settings")}}
+          >
+            <Headphones />
+          </button>
+        </header>
+        <div className={"video-dock"+(videoOpen?"":" video-offscreen")} aria-hidden={!videoOpen}>
+          <div className="video-surface" ref={videoHost}/>
+          <div className="video-label">
+            <div><strong>{t.title}</strong><small>{t.artist}</small></div>
+            {videoOpen && heart(id)}
+            <B icon={X} label="Stop and close video" click={closeVideo}/>
+          </div>
+          {videoError && <div className="video-notice" role="status">{videoError}
+            <button onClick={()=>showResults(t.title+" "+t.artist)}>Find versions</button>
+            <button onClick={()=>play(t.id,manual,t,true)}>Retry</button></div>}
+        </div>
+        <main key={page + analog + full + Boolean(lyricsOn) + Boolean(queueTab)}>
+          {queueTab && !full ? (
+            <div className="listening">
+              {!videoOpen && <div className="record-view">
+                {artworkSwitch}
+                <button className={"record-art"+(gallery==="Flags"?" record-flag":"")}
+                  title="Expand cover" aria-label="Expand cover" onClick={expandArtwork}>
+                  {gallery==="Flags" ? <Flag key={t.id} track={t} src={visibleArt} large/> :
+                    <img alt={t.title} src={visibleArt} onError={e=>retryArtwork(e.currentTarget,t)}/>}
+                  <Maximize2/>
+                </button>
+                <div className="record-meta">
+                  <div><strong>{t.title}</strong><small>{t.artist}{t.variant && " · "+t.variant}</small></div>
+                  {t.id ? heart(id) : null}
+                  {t.id ? <B icon={Ellipsis} label="Song options" click={()=>M(t)}/> : null}
+                </div>
+              </div>}
+              <section className="listen-pane">
+                <div className="listen-nav">
+                  {["Up next","Lyrics","Related"].map(tab=>
+                    <button key={tab} aria-pressed={queueTab===tab} onClick={()=>setQueueTab(tab)}>{tab}</button>)}
+                  <B icon={X} label="Close" click={()=>setQueueTab("")}/>
+                </div>
+                {queueTab==="Lyrics" ? lyricPane :
+                  <div className="queue-body" key={queueTab}>
+                  {queueTab==="Related" ? <>
+                    <h3>More like {t.title}</h3>
+                    {related.length ? rows(related,false,false,true) : <p>No related tracks available yet.</p>}
+                  </> : <>
+                    <div className="queue-label">
+                      <div><small>Coming up</small><h3>{upcoming.length} {upcoming.length===1?"track":"tracks"}</h3></div>
+                      {(t.id || upcoming.length>0) ? <button className="save-queue" onClick={()=>M("Save queue")}><Plus/>Save queue</button>:null}
+                    </div>
+                    <button className="auto-switch" aria-pressed={auto} onClick={()=>{
+                        
+                        setAuto(!auto);
+                      }}>
+                      <span>Autoplay<small>Continue with similar songs</small></span><i/>
+                    </button>
+                    {t.audioId && <button className="lookup" onClick={()=>{modeSet("audio");showResults((t.catalogTitle||t.title)+" "+performer(t))}}>Find other versions <ChevronRight/></button>}
+                    {!upcoming.length && <p>{auto && t.id ? radioStatus || "No similar streams available. Add songs from the track menu." : "Add songs from the track menu to build your queue."}</p>}
+                    {rows(upcoming,true)}
+                    <button className="station-action" onClick={()=>{setAuto(true);omit([])}}><Radio/>Start radio</button>
+                  </>}
+                  </div>}
+              </section>
+            </div>
+          ) : lyricsOn && !full && !analog ? (
+            lyricPane
+          ) : stereo ? (
+            <Tactile track={t} cover={visibleArt} retry={retryArtwork} playing={playing}
+              time={time} duration={duration} analyser={analyser} controls={controls} seekBar={progress}
+              volume={vol} setVolume={V} like={heart(id).props.click} liked={likes.includes(id)}
+              position={t.id?played+1:0} total={played+(t.id?1:0)+queue.filter(i=>i!==id&&find(i)).length}
+              expand={expandArtwork}/>
+          ) : full ? (
+            <div className="art-stage">
+              <button
+                aria-label="Exit fullscreen"
+                className={
+                  gallery === "Flags" ? "artwork fabric-button" : "artwork"
+                }
+                onClick={leaveArtwork}
+              >
+                {gallery === "Flags" ? (
+                  <Flag key={t.id} track={t} src={visibleArt} large />
+                ) : (
+                  <img
+                    key={t.id}
+                    src={visibleArt
+                      .replace(/=w\d+-h\d+/, "=w1200-h1200")
+                      .replace("/hqdefault.jpg", "/maxresdefault.jpg")}
+                    alt={t.title}
+                    onError={(e) => {
+                      if (e.currentTarget.getAttribute("src") !== visibleArt)
+                        e.currentTarget.src = visibleArt;
+                    }}
+                  />
+                )}{" "}
+              </button>
+              {artworkSwitch}
+            </div>
+          ) : home && !coverHome ? (
+            <>
+            <ClassicHome songs={featured.map(a=>a.song)} status={shelfState}
+              recent={[...new Set([id,...past])].filter(Boolean).map(find).filter(a=>a?.id)}
+              current={id} playing={playing} heart={heart}
+              following={following} artist={showResults}
+              play={(song,rest)=>song.id===id ? toggle() : play(song.id,song.audioId ? [] : rest?.map(a=>a.id),song)}
+              gallery={()=>setCoverHome(true)} discover={()=>go("Trending")} />
+            {personal.map(shelf)}
+            {chartArtists.length>0 && <section className="india-charts"><h2>Trending artists in India</h2>
+              <small>YouTube Music charts · Search available recordings</small>
+              <div>{chartArtists.map(name=><button key={name} onClick={()=>showResults(name)}>{name}</button>)}</div>
+            </section>}
+            </>
+          ) : home ? (
+            <>
+              <div className="gallery">
+                <div className="tabs">
+                  <button onClick={()=>setCoverHome(false)}>Home</button>
+                  {["Cards", "Flags"].map((g) => (
+                    <button
+                      key={g}
+                      className={gallery === g ? "selected" : ""}
+                      onClick={() => view(g)}
+                    >
+                      {g}
+                    </button>
+                  ))}
+                </div>
+                <div className="fan">
+                  <CoverDeck
+                    key={String(id) + gallery}
+                    ref={flow}
+                    items={featured}
+                    index={Math.min(center, featured.length - 1)}
+                    onIndexChange={focusCover}
+                    loop
+                    showHint={false}
+                    showTitle={false}
+                    reflectionOpacity={gallery === "Flags" ? 0 : 0.28}
+                    cardAspect={gallery === "Flags" ? 0.8 : 1}
+                    renderImage={(item, { style }) =>
+                      gallery === "Cards" ? (
+                        <img
+                          style={{ ...style, objectFit: "cover" }}
+                          src={item.imageSrc}
+                          onError={e=>retryArtwork(e.currentTarget,item.song)}
+                          alt={item.title}
+                        />
+                      ) : (
+                        <Flag
+                          key={item.id}
+                          track={item.song}
+                          src={item.imageSrc}
+                          active={featured[center]?.id === item.id}
+                          large
+                        />
+                      )
+                    }
+                    onItemClick={(a) =>
+                      a.song.id === id
+                        ? toggle()
+                        : play(
+                            a.song.id,
+                            featured
+                              .slice(featured.indexOf(a) + 1)
+                              .map((x) => x.song.id),
+                            a.song,
+                          )
+                    }
+                  />
+                </div>
+                <p className="radio-note">
+                  {t.id
+                    ? center === 0
+                      ? "Now playing · " + t.title + " — " + t.artist
+                      : (station.includes(featured[center]?.song.id)
+                          ? "Radio · "
+                          : queue.includes(featured[center]?.song.id)
+                            ? "Up next · "
+                            : "Trending · ") +
+                        featured[center]?.title +
+                        " — " +
+                        featured[center]?.subtitle
+                    : "Trending now"}
+                </p>
+                <div className="galleryNav">
+                  <B
+                    icon={ChevronLeft}
+                    label="Previous cover"
+                    click={() => flow.current.prev()}
+                  />
+                  <button onClick={() => flow.current.goTo?.(0)}>
+                    {center + 1} / {featured.length}
+                  </button>
+                  <B
+                    icon={ChevronRight}
+                    label="Next cover"
+                    click={() => flow.current.next()}
+                  />
+                </div>
+              </div>
+            </>
+          ) : (
+            <>
+              {!(query && col) && <h1>{query ? "Search" : page}</h1>}
+              {query && !col && <div className="result-filters">
+                {["All","Songs","Artists","Albums","Playlists","Library"].map(name=>
+                  <button key={name} aria-pressed={category===name} onClick={()=>setCategory(name)}>{name}</button>)}
+              </div>}
+              {((!query && page === "Albums") ||
+                (query && !col && showGroup("Songs") && online.length > 0)) && (
+                <div className="tabs">
+                  <button
+                    className={!flags ? "selected" : ""}
+                    onClick={() => setFlags(false)}
+                  >
+                    List
+                  </button>
+                  <button
+                    className={flags ? "selected" : ""}
+                    onClick={() => setFlags(true)}
+                  >
+                    Album Flags
+                  </button>
+                </div>
+              )}
+              {!query && page === "Trending" ? (
+                <>
+                  <p className="lede">
+                    YouTube Music's home shelves and charts. Songs play in the YouTube player and autoplay continues with YouTube Music's own up next.
+                  </p>
+                  {shelfState && <p>{shelfState}</p>}
+                  {shelves.map(shelf)}
+                </>
+              ) : (
+                <>
+                  {!query && page === "Local Files" && (
+                    <button
+                      className="primary"
+                      onClick={() => input.current.click()}
+                    >
+                      <Import />
+                      Import music
+                    </button>
+                  )}
+                  {!query && page === "Radio" && (
+                    <>
+                      <h3>Discovery dial</h3>
+                      {!!hidden.length && <button className="ghost" onClick={()=>hide([])}>Reset hidden tracks and artists ({hidden.length})</button>}
+                      <div className="between">
+                        Familiar{slider(dial, 100, D, "Discovery", 1)}Explore
+                      </div>
+                      <p>
+                        Likes, early skips, repeats and listening time influence
+                        your station.
+                      </p>
+                    </>
+                  )}
+                  {ids.length > 0 && !query && (
+                    <button
+                      className="primary"
+                      onClick={() => {
+                        let q = page === "Radio" ? radio() : ids;
+                        play(q[0], q.slice(1), undefined, true);
+                      }}
+                    >
+                      <Play />
+                      Play {page === "Radio" ? "station" : "all"}
+                    </button>
+                  )}
+                  {page==="Albums" && !query && !flags && !all.some(a=>!a.legacy && !a.audioId) &&
+                    <p className="empty-library">Import local files to browse albums, or switch to Album Flags for saved covers.</p>}
+                  {page === "Albums" && !query && flags ? (
+                    <Flags
+                      tracks={[
+                        ...new Set([
+                          id,
+                          ...likes,
+                          ...past,
+                          ...local.map((a) => a.id),
+                        ]),
+                      ]
+                        .map(find)
+                        .filter(Boolean)}
+                      play={playAlbum}
+                    />
+                  ) : page === "Albums" && !query ? (
+                    [
+                      ...new Set(
+                        all
+                          .filter((a) => !a.legacy && !a.audioId)
+                          .map((a) => a.album || "Unknown album"),
+                      ),
+                    ].map((name) => (
+                      <div key={name}>
+                        <h2>{name}</h2>
+                        {rows(
+                          all
+                            .filter((a) => !a.legacy && !a.audioId)
+                            .filter(
+                              (a) => (a.album || "Unknown album") === name,
+                            )
+                            .map((a) => a.id),
+                        )}
+                      </div>
+                    ))
+                  ) : (
+                    query && (col || category!=="All") ? null : rows(ids)
+                  )}
+                  {!query && !ids.length && page!=="Albums" && (
+                    <p className="empty-library">{({
+                      "Local Files":"Import songs from this device to play them here.",
+                      "Recently Played":"Play a song to start your listening history.",
+                      "Liked Songs":"Select the heart on a song to save it here.",
+                      "Radio":"Play a song to start your personal station."
+                    })[page] || "Add songs from the track menu to build this playlist."}</p>
+                  )}
+                  {query && !col && (category==="YouTube Music" || (category==="All" && !!found?.youtube?.length)) &&
+                    <section className="video-results">
+                      <div className="between"><h2>YouTube Music</h2>
+                        {category==="All" && <button className="ghost" onClick={()=>setCategory("YouTube Music")}>See all <ChevronRight/></button>}
+                      </div>
+                      <small>Plays in a visible YouTube player inside ARIA. Some recordings may block playback.</small>
+                      {rows((found?.youtube||[]).slice(0,category==="All"?3:30).map(a=>a.id),false,true)}
+                      {!loading && found && !found.youtube?.length && <p>No YouTube Music results available.</p>}
+                    </section>}
+                  {query && !col && showGroup("Songs") && !found?.youtube?.length && !!found?.recordings?.length &&
+                    <details className="catalog-info" open={!online.some(a=>a.catalogArtist) && !ids.length}>
+                      <summary>{found.recordings[0].source || "Apple Music"} catalog · {online.some(a=>a.catalogArtist)?"Recording details":"No confirmed stream match"}</summary>
+                      <p>Catalog only · Playback requires a separate stream or local file. Audius uploads may differ from the original.</p>
+                      {found.recordings.slice(0,4).map((r,i)=><div key={i}>
+                        <span><strong>{r.title}</strong> · {r.artist}</span>
+                        <small>{fmt(r.duration)}</small>
+                      </div>)}
+                      <button className="ghost" onClick={()=>input.current.click()}>Import audio</button>
+                    </details>}
+                  {query &&
+                    (col ? (
+                      <div className="collection">
+                        <button
+                          className="ghost"
+                          onClick={() => {
+                            serial.current++;
+                            setCol(null);
+                          }}
+                        >
+                          <ChevronLeft />
+                          Back to results
+                        </button>
+                        <div className="hero">
+                          <CatalogArt key={col.id} item={col} />
+                          <div>
+                            <small className="eyebrow">{col.type || col.kind}</small>
+                            <h2>{col.title || col.name}</h2>
+                            <p>
+                              {[col.artist, col.year, col.tracks && col.tracks.length + " songs"]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </p>
+                            <div className="actions">
+                              {col.tracks?.length > 0 && <>
+                                <button className="primary" onClick={() => playList(col.tracks)}>
+                                  <Play />
+                                  Play
+                                </button>
+                                <button className="ghost" onClick={() => playList(col.tracks, true)}>
+                                  <Shuffle />
+                                  Shuffle
+                                </button>
+                              </>}
+                            {col.kind === "artist" && col.id && (
+                              <button className="ghost follow" aria-pressed={following.some(a=>a.id===col.id)}
+                                onClick={()=>follow(items=>items.some(a=>a.id===col.id)
+                                  ? items.filter(a=>a.id!==col.id)
+                                  : [{id:col.id,artist:col.name||col.title,cover:col.photo||col.cover},...items])}>
+                                {following.some(a=>a.id===col.id)?"Following":"Follow artist"}
+                              </button>
+                            )}
+                            </div>
+                          </div>
+                        </div>
+                        {col.tracks?.length > 0 && <h3 className="song-heading">Songs</h3>}
+                        {!col.tracks && <p>Loading…</p>}
+                        {col.failed && <p>Couldn't load this. Try again.</p>}
+                        {col.tracks && rows(col.tracks.map((x) => x.id))}
+                      </div>
+                    ) : (
+                      <>
+                        {category==="Library" ? (libraryHits.length ? rows(libraryHits) : <p>No matching songs in your library.</p>) : <p>{loading}</p>}
+                        {found && !loading && category!=="All" && category!=="Library" && category!=="YouTube Music" &&
+                          !(category==="Songs"?online:found[category.toLowerCase()])?.length &&
+                          found.top?.kind!==category.toLowerCase().slice(0,-1) && <p>No matching {category.toLowerCase()}.</p>}
+                        {found?.top && showGroup(found.top.kind.charAt(0).toUpperCase()+found.top.kind.slice(1)+"s") && (
+                          <div className="topres">
+                            <h2>Top result</h2>
+                            <div className={artistTracks.length?"spotlight":""}>
+                            <button className="topcard" onClick={() => openItem(found.top)}>
+                              <CatalogArt key={found.top.id} item={found.top} />
+                              <div>
+                                <strong>{found.top.title || found.top.name}</strong>
+                                <small>
+                                  {[
+                                    { song: "Song", album: found.top.type || "Album", artist: "Artist", playlist: "Playlist" }[
+                                      found.top.kind
+                                    ],
+                                    found.top.catalogArtist||found.top.artist,
+                                    found.top.variant,
+                                    found.top.year,
+                                  ]
+                                    .filter(Boolean)
+                                    .join(" · ")}
+                                </small>
+                                <span className="primary">
+                                  <Play />
+                                  {found.top.kind === "song" ? "Play" : "Open"}
+                                </span>
+                              </div>
+                            </button>
+                            {artistTracks.length>0 && <div className="artist-picks">
+                              <div><button onClick={()=>playList(artistTracks,true)}><Shuffle/>Shuffle</button>
+                              <button onClick={()=>{
+                                const seed=artistTracks[0];
+                                setAuto(true);
+                                play(seed.id,seed.id===id ? station : artistTracks.slice(1,4).map(a=>a.id),seed,true);
+                              }}><Radio/>Mix</button></div>
+                              {artistTracks.slice(0,3).map(song=><button key={song.id} onClick={()=>play(song.id,[],song,true)}>
+                                <img src={song.cover} alt="" onError={e=>retryArtwork(e.currentTarget,song)}/>
+                                <span>{song.title}</span><small>{fmt(song.duration)}</small>
+                              </button>)}
+                            </div>}
+                            </div>
+                          </div>
+                        )}
+                        {category==="All" && again.length>0 && !flags && <><h2>Listen again</h2>{rows(again)}</>}
+                        {showGroup("Songs") && online.length > 0 && (
+                          <div className="between">
+                            <h2>Songs</h2>
+                            {online.length > 6 && (
+                              <button className="ghost" onClick={() => setAllSongs(!allSongs)}>
+                                {allSongs ? "Show less" : "Show all"}
+                              </button>
+                            )}
+                          </div>
+                        )}
+                        {!showGroup("Songs") ? null : flags ? (
+                          <Flags tracks={online.filter((a) => a.audioId)} play={playAlbum} />
+                        ) : (
+                          rows(
+                            online
+                              .filter((a) => a.audioId)
+                              .slice(0, allSongs ? 30 : 6)
+                              .map((a) => a.id),
+                            false,
+                            true,
+                          )
+                        )}
+                        {showGroup("Albums") && rail("Albums", found?.albums)}
+                        {showGroup("Artists") && rail("Artists", found?.artists, true)}
+                        {showGroup("Playlists") && rail("Playlists", found?.playlists)}
+                      </>
+                    ))}
+                </>
+              )}
+            </>
+          )}
+        </main>
+      </section>
+      <footer className={stereo?"stereo-footer":""}>
+        <div className="now">
+          <button className="track" onClick={expandArtwork}>
+            <img src={visibleArt} onError={(e) => retryArtwork(e.currentTarget, t)} />
+            <span>
+              {t.title}
+              <small title={[t.artist, t.album].filter(Boolean).join(" · ")}>
+                {t.artist}{t.album && " · " + t.album}
+              </small>
+            </span>
+          </button>
+          {heart(id)}
+        </div>
+        {stereo && <div className="controls">{React.Children.toArray(controls.props.children)[0]}</div>}
+        {!stereo && <div className="transport">{controls}{progress}</div>}
+        <div className="tools">
+          <button className="quality" onClick={() => M("Signal path")}>
+            <code>{t.quality}</code>
+          </button>
+          <B
+            icon={MicVocal}
+            label={!queueTab && lyricsOn === true ? "Hide lyrics" : "Lyrics"}
+            on={!queueTab && lyricsOn === true}
+            click={() => {
+              A(false);
+              XF(false);
+              setQueueTab(""); showLyrics(queueTab ? true : lyricsOn !== true);
+            }}
+          />
+          <B
+            icon={Guitar}
+            label={!queueTab && lyricsOn === "guitar" ? "Hide guitar chords" : "Guitar chords"}
+            on={!queueTab && lyricsOn === "guitar"}
+            click={() => {
+              A(false);
+              XF(false);
+              setQueueTab(""); showLyrics(!queueTab && lyricsOn === "guitar" ? false : "guitar");
+            }}
+          />
+          <B icon={ListMusic} label="Up next" on={!!queueTab} click={() => setQueueTab(queueTab?"":"Up next")} />
+          <B
+            cls="vol"
+            icon={vol ? Volume2 : VolumeX}
+            label="Mute"
+            click={() => V(vol ? 0 : 0.7)}
+          />
+          {slider(vol, 1, V, "Volume")}
+          <B
+            icon={full ? Minimize2 : Maximize2}
+            label="Expand"
+            click={expandArtwork}
+          />
+        </div>
+      </footer>
+      {modal && (
+        <div className="shade" onClick={() => M("")}>
+          <div className="panel" key={modal.title || modal} data-page={typeof modal==="string"?modal:"Track"} role="dialog" aria-modal="true" aria-label={modal.title || modal} onClick={(e) => e.stopPropagation()}>
+            <div className="between">
+              <h2>{modal.title || modal}</h2>
+              <B icon={X} label="Close" click={() => M("")} />
+            </div>
+            {modal === "New playlist" || modal === "Save queue" ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  let name = e.target.elements.name.value.trim();
+                  if (
+                    !name ||
+                    name in lists ||
+                    name === "Trending" ||
+                    nav.some((a) => a[1] === name)
+                  )
+                    return E("Choose another name");
+                  const saving = modal==="Save queue";
+                  const tracks = saving ? [id,...queue].filter(i=>i && find(i)) : [];
+                  if (saving) {
+                    remember(tracks.map(find));
+                    E("Saved "+tracks.length+" tracks to "+name);
+                  }
+                  P({ ...lists, [name]: tracks });
+                  M("");
+                  if (!saving) go(name);
+                }}
+              >
+                <input
+                  autoFocus
+                  required
+                  name="name"
+                  placeholder="Playlist name"
+                />
+                {modal==="Save queue" && <p>Includes the current song and upcoming tracks in order.</p>}
+                <button className="primary">Create</button>
+              </form>
+            ) : modal === "Signal path" ? (
+              <>
+                <p>
+                  {t.file
+                    ? "Imported file"
+                    : t.audioId
+                      ? "Online stream"
+                      : "Local"}{" "}
+                  → {t.quality}
+                </p>
+                <p>
+                  {t.embedded ? "YouTube embedded player → System output" : "Browser decoder → " +
+                      (eq.some(Boolean) ? "Equalizer" : "Flat EQ") +
+                      " → System output"}
+                </p>
+                <p>
+                  {t.embedded ? "Local EQ is unavailable for video playback." : ctx
+                    ? "Audio context · " + ctx.sampleRate + " Hz"
+                    : "Start playback to inspect sample rate"}
+                </p>
+              </>
+            ) : modal === "Settings" ? (
+              <div className="sheet-scroll preferences">
+                <Background {...wallpaper}/>
+                <VoiceSettings config={voiceConfig} change={changeVoice} />
+                <h3>Library &amp; playback</h3>
+                <div className="pref-links">
+                <button onClick={() => input.current.click()}>
+                  <Folder />
+                  Import audio files <ChevronRight/>
+                </button>
+                <button onClick={() => M("Signal path")}>
+                  <AudioLines />
+                  Signal path <ChevronRight/>
+                </button>
+                </div>
+                <details className="pref-detail">
+                <summary>Local audio equalizer</summary>
+                {eq.map((g, i) => (
+                  <div className="between" key={i}>
+                    {[32, 64, 125, 250, 500, "1k", "2k", "4k", "8k", "16k"][i]}
+                    {slider(
+                      g + 12,
+                      24,
+                      (n) => {
+                        sound();
+                        filters[i].gain.value = n - 12;
+                        EQ(eq.map((v, j) => (i === j ? n - 12 : v)));
+                      },
+                      "EQ " + i,
+                      1,
+                    )}
+                    {g} dB
+                  </div>
+                ))}
+                <button
+                  onClick={() => {
+                    filters.forEach((f) => (f.gain.value = 0));
+                    EQ(eq.map(() => 0));
+                  }}
+                >
+                  Reset EQ
+                </button>
+                </details>
+                <details className="pref-detail">
+                <summary>Sleep timer</summary>
+                <button
+                  onClick={() => {
+                    clearTimeout(sleep);
+                    sleep = setTimeout(() => {
+                      player.pause();
+                    }, 1800000);
+                    E("Sleep timer set for 30 minutes");
+                  }}
+                >
+                  Sleep in 30 minutes
+                </button>
+                <button
+                  onClick={() => {
+                    clearTimeout(sleep);
+                    E("Timer cleared");
+                  }}
+                >
+                  Cancel timer
+                </button>
+                </details>
+                {network.length > 0 && (
+                  <div className="netbox">
+                    <h3>
+                      <Smartphone /> Use on your phone
+                    </h3>
+                    <p>Connect your phone to the same Wi-Fi and open:</p>
+                    {network.map((u) => (
+                      <code key={u}>{u}</code>
+                    ))}
+                    <small>
+                      Your phone keeps its own likes and playlists. “Hey ARIA” voice works on this PC only;
+                      phone browsers allow the microphone only on secure (https) sites.
+                    </small>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <>
+                <button
+                  onClick={() => {
+                    remember([modal]);Q([modal.id,...manual.filter(i=>i!==modal.id)]);
+                    M("");
+                  }}
+                >
+                  Play next
+                </button>
+                <button
+                  onClick={() => {
+                    remember([modal]);Q([...manual.filter(i=>i!==modal.id),modal.id]);
+                    M("");
+                  }}
+                >
+                  Add to queue
+                </button>
+                <button onClick={()=>{setAuto(true);omit([]);M("");if(modal.id!==id)play(modal.id,[],modal,true);else setQueueTab("Up next")}}>Start radio</button>
+                <button onClick={()=>exclude(modal.id)}>Not interested</button>
+                <button onClick={()=>exclude(artistKey(modal))}>Don’t recommend {performer(modal)}</button>
+                <h3>Playlists</h3>
+                {Object.entries(lists).map(([name, v]) => (
+                  <button
+                    key={name}
+                    onClick={() => {
+                      remember([modal]);
+                      P({
+                        ...lists,
+                        [name]: v.includes(modal.id)
+                          ? v.filter((i) => i !== modal.id)
+                          : [...v, modal.id],
+                      });
+                      M("");
+                    }}
+                  >
+                    {v.includes(modal.id) ? <Check /> : <Plus />}
+                    {name}
+                  </button>
+                ))}
+                {Object.keys(lists).length === 0 && (
+                  <button onClick={() => M("New playlist")}>
+                    <Plus />
+                    New playlist
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      )}
+      {error && <div className="toast" role="status">{error}</div>}
+    </div>
+  );
+}
+import { boot } from "./address";
+boot(() => createRoot(document.getElementById("root")).render(<App />));

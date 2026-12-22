@@ -1,0 +1,130 @@
+import React, { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { AudioLines, Mic, MicOff } from "lucide-react";
+import { useVoiceAssistant } from "./useVoiceAssistant.js";
+import { LABELS } from "./session.mjs";
+import VoiceSearch from "./VoiceSearch.jsx";
+import { normalizeReply } from "./understand.mjs";
+
+// CSS classes in style.css predate the state machine's names.
+const HUD_CLASS = { done: "done", standby: "standby", listening: "listening", thinking: "working", speaking: "speaking", starting: "starting" };
+
+/**
+ * The header voice buttons, the floating status ring and voice search.
+ * Props are passed straight to useVoiceAssistant, plus `search(term)` for dictation.
+ */
+export function VoiceAssistant({ config, change, command, notify, duck, titles, search }) {
+  const voice = useVoiceAssistant({ config, change, command, notify, duck, titles });
+  const { state } = voice;
+  const [dictating, setDictating] = useState(false);
+  const hud = useRef();
+  const latest = useRef();
+  latest.current = { voice, dictating };
+
+  useEffect(() => {
+    const level = (e) => hud.current?.style.setProperty("--energy", String(e.detail));
+    const keys = (e) => {
+      const { voice, dictating } = latest.current;
+      if (dictating) return;
+      if (e.altKey && e.key.toLowerCase() === "a") {
+        e.preventDefault();
+        voice.activate();
+      } else if (e.key === "Escape" && ["listening", "thinking", "speaking"].includes(voice.state.status)) voice.cancel();
+    };
+    window.addEventListener("aria-voice-level", level);
+    window.addEventListener("keydown", keys);
+    return () => {
+      window.removeEventListener("aria-voice-level", level);
+      window.removeEventListener("keydown", keys);
+    };
+  }, []);
+
+  const openSearch = () => {
+    voice.suspend();
+    setDictating(true);
+  };
+  // A command spoken into the search mic: run it quietly, with a toast.
+  const perform = async (cmd) => {
+    try {
+      const out = normalizeReply(await command(cmd));
+      out.start?.();
+      if (out.text) notify(out.text);
+      out.after?.();
+    } catch (error) {
+      console.error("[voice] search-mic command failed", cmd, error);
+      notify("Sorry, something went wrong.");
+    }
+  };
+  const closeSearch = () => {
+    setDictating(false);
+    voice.resume();
+  };
+
+  const active = ["listening", "thinking", "speaking"].includes(state.status);
+  const handsFree = state.handsFree;
+
+  // Keep the last reply visible for 4 s after a turn ends.
+  const [lingering, setLingering] = useState(false);
+  const resting = state.status === "off" || state.status === "standby";
+  useEffect(() => {
+    setLingering(resting && !!state.reply);
+    if (!resting || !state.reply) return;
+    const t = setTimeout(() => setLingering(false), 4000);
+    return () => clearTimeout(t);
+  }, [state.status, state.reply]);
+
+  // "done": a finished request whose reply is still on screen.
+  const showDone = lingering && resting; // `lingering` lags one render behind a new turn
+  const status = showDone ? "done" : state.status === "off" ? "standby" : state.status;
+  const detail =
+    state.status === "listening"
+      ? state.heard || state.reply || "Go ahead, I'm listening"
+      : state.status === "thinking"
+        ? state.heard
+        : state.status === "speaking" || showDone
+          ? state.reply
+          : handsFree
+            ? "Say “Hey ARIA” or tap the ring"
+            : "";
+
+  return (
+    <>
+      <div className="voice-tools">
+        <button className={"voice" + (dictating ? " active" : "")} aria-label="Voice search" title="Voice search" onClick={openSearch}>
+          <Mic />
+        </button>
+        <button
+          className={"ask-aria" + (handsFree ? " enabled" : "") + (active ? " active" : "")}
+          aria-label={active ? "Stop listening" : "Ask ARIA"}
+          aria-pressed={active}
+          title={(handsFree ? "Ask ARIA · Hands-free on" : "Ask ARIA") + " (Alt+A)"}
+          onClick={voice.activate}
+        >
+          <AudioLines />
+          <span>ARIA</span>
+        </button>
+      </div>
+      {dictating && <VoiceSearch config={config} duck={duck} search={search} close={closeSearch} perform={perform} titles={titles} />}
+      {!dictating &&
+        (state.status !== "off" || showDone) &&
+        createPortal(
+          <div ref={hud} className={"voice-hud " + HUD_CLASS[status]} role="status" aria-live="polite">
+            <button className="orb" aria-label={active ? "Stop (Esc)" : "Talk now (Alt+A)"} title={active ? "Stop (Esc)" : "Talk now (Alt+A)"} onClick={voice.activate}>
+              <span />
+            </button>
+            <div>
+              <strong>{LABELS[status]}</strong>
+              <i className="mic-level" aria-hidden="true" />
+              <small>{detail}</small>
+            </div>
+            {handsFree && (
+              <button aria-label="Turn off hands-free" title="Turn off hands-free" onClick={voice.turnOffHandsFree}>
+                <MicOff />
+              </button>
+            )}
+          </div>,
+          document.querySelector(".app") || document.body,
+        )}
+    </>
+  );
+}

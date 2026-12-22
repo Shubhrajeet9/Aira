@@ -1,0 +1,26 @@
+# Installed or built locally (see "Build" in README.md)
+node_modules/
+dist/
+.deps/
+.voice-deps/
+.voice-model/
+.voice-test/
+__pycache__/
+
+# Backups and downloaded speech models (public/english.tar.gz is the one used)
+/*.zip
+/public/hindi.tar.gz
+/public/india.tar.gz
+
+# Logs, screenshots and scratch recordings
+*.log
+/*.png
+/*.jpg
+/*.wav
+!/aria-command.wav
+!/aria-mixed.wav
+
+# Secrets and local settings
+.env
+.env.*
+.claude/settings.local.json
