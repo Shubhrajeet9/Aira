@@ -84,7 +84,7 @@
 .record-view .look button {min-width:0;padding:7px 13px}
 
 /* Full screen: the cover, with the song, progress and controls under it */
-.art-stage {--panel:188px;position:relative;display:grid;grid-template-rows:minmax(0,1fr) auto;gap:clamp(12px,2.4vh,26px);padding:clamp(14px,3vh,34px) 20px clamp(14px,3vh,30px)}
+.art-stage {--panel:188px;position:relative;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;gap:clamp(12px,2.4vh,26px);padding:clamp(14px,3vh,34px) 20px clamp(14px,3vh,30px)}
 .art-stage .artwork,.art-stage:has([hidden]) .artwork {width:min(88vw,calc(100dvh - var(--panel) - 9vh));border-radius:18px}
 .art-stage .artwork.fabric-button,.art-stage:has([hidden]) .artwork.fabric-button {width:min(84vw,calc((100dvh - var(--panel) - 9vh)*.8))}
 .app.artwork-only {--tabs:0px;grid-template-rows:minmax(0,1fr)}
@@ -92,7 +92,7 @@
 .full-top {position:absolute;z-index:2;inset:clamp(14px,3vh,30px) clamp(16px,2.4vw,36px) auto;display:flex;justify-content:space-between;align-items:center;pointer-events:none}
 .full-top>* {pointer-events:auto}
 .full-top>button {width:44px;height:44px;border-radius:50%;background:#00000052;border:1px solid #ffffff1f;color:#fff}
-.full-player {width:min(720px,100%);display:grid;gap:8px}
+.full-player {width:min(720px,100%);min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
 .full-song {display:flex;align-items:center;gap:16px}
 .full-song>div {min-width:0;flex:1}
 .full-song strong,.full-song small {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

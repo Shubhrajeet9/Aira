@@ -1,7 +1,7 @@
 // Full screen: song, progress bar and controls, on laptop, tablet and phone.
 // node fullscreen.test.cjs   ORIGIN=<address>  BROWSER=chrome|msedge  SHOTS=<folder>
 const { chromium } = require("playwright"), assert = require("node:assert/strict");
-const songs = [1, 2, 3].map((n) => ({ id: "wav" + n, title: "Song " + n, artist: "Test", src: `/${n}.wav`, cover: `/${n}.jpg`, duration: 40 }));
+const songs = [1, 2, 3].map((n) => ({ id: "wav" + n, title: "Song " + n + " (From \"A Film With A Long Name\")", artist: "Shashwat Sachdev, Arijit Singh, Armaan Khan, Irshad Kamil, Shreya Ghoshal", src: `/${n}.wav`, cover: `/${n}.jpg`, duration: 40 }));
 const sizes = { laptop: [1440, 900], small: [1280, 660], tablet: [820, 1180], phone: [390, 844], sideways: [844, 390] };
 async function run(b, name, [width, height]) {
   const p = await b.newPage({ viewport: { width, height } }), errors = [];
@@ -21,7 +21,7 @@ async function run(b, name, [width, height]) {
     await p.getByRole("button", { name: look, exact: true }).click();
     await p.waitForTimeout(400);
     if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/full-${name}-${look}.png` });
-    // Everything on screen, nothing over the cover, one progress bar.
+    // Everything on screen, long names included, nothing over the cover, one progress bar.
     const r = await p.evaluate(() => {
       const box = (s) => document.querySelector(s).getBoundingClientRect(), art = box(".art-stage .artwork");
       const parts = [...document.querySelectorAll(".full-player button, .full-player .seek, .full-song, .art-stage .artwork")].map((e) => [e.className, e.getBoundingClientRect()]);
