@@ -112,3 +112,16 @@
 /* YouTube Music songs: the YouTube player keeps playing out of sight. */
 .video-offscreen {position:fixed;left:-10000px;top:0;width:320px;pointer-events:none}
 .video-offscreen .video-surface {width:320px;height:180px}
+
+/* On a public website the YouTube player is a small visible card. YouTube asks
+   for at least 200 x 200 px with nothing covering it. */
+.video-mini {position:fixed;right:18px;bottom:118px;z-index:60;width:356px;border-radius:14px;overflow:hidden;box-shadow:0 14px 40px #000a}
+.video-mini .video-surface {height:200px;aspect-ratio:auto}
+.video-mini .video-label,.video-mini .video-notice {display:none}
+.video-mini ~ main {padding-bottom:225px}
+@media(max-width:760px){
+ .video-mini {position:static;flex:none;width:auto;margin:0 12px 8px;box-shadow:none}
+ .video-mini ~ main {padding-bottom:0}
+}
+/* Room to scroll the last songs or lyrics clear of the card. */
+@media(min-width:761px){.video-mini ~ main .queue-body {padding-bottom:225px}}

@@ -59,6 +59,17 @@ Click the microphone-with-lyrics button in the player bar (or say “Hey ARIA, s
 
 Notes: the phone keeps its own likes and playlists. “Hey ARIA” voice works on the PC only, because phone browsers allow the microphone only on https sites. Phone browsers may pause music when the screen locks. To keep ARIA private to this PC, set ARIA_HOST=127.0.0.1 before starting.
 
+## Host on Vercel
+Import this repository at https://vercel.com/new and select **Deploy**. `vercel.json` has the settings: Vercel builds the page, runs `server.py` as a function in Mumbai, and serves the files from its CDN. Then install it from the site: **Install ARIA** in Chrome or Edge on Windows, **Install app** in Chrome on Android, or Share → **Add to Home Screen** on iPhone.
+
+Differences from running it on your PC:
+- The YouTube player is a small visible card, as YouTube's embed terms ask. On localhost it stays off-screen.
+- There is no offline Whisper backup; voice uses the browser's own recognition.
+- Likes, playlists and imported files stay in each browser.
+- YouTube Music can limit or block requests from cloud servers. If search comes back empty online but works on your PC, that is the likely cause.
+
+Test hosted mode locally with `$env:VERCEL='1'; $env:ARIA_PORT='5199'; python server.py`, then `node hosted.e2e.cjs`.
+
 ## Build
 Python 3.12 and Node 26 were used here. To restore dependencies and rebuild run
 

@@ -24,3 +24,6 @@ __pycache__/
 .env
 .env.*
 .claude/settings.local.json
+
+# Vercel project link
+.vercel

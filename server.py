@@ -10,14 +10,25 @@ from ytmusicapi import YTMusic
 
 COUNTRY = os.environ.get('ARIA_COUNTRY', 'IN')
 app = FastAPI()
+HOSTED = bool(os.environ.get('VERCEL'))  # public website: no Whisper, shared CDN cache
 STARTED = time.time()  # launch.py restarts servers older than the code on disk
+
+
+# The same for every visitor, so Vercel's CDN can answer repeats.
+SHARED = re.compile(r'/api/(home|search|everything|artists?|album|playlist|youtube|lyrics|charts)\b')
 
 
 @app.middleware('http')
 async def cache_policy(request, call_next):
     """Never let a cached page point at files a rebuild has replaced."""
-    response = await call_next(request)
     path = request.url.path
+    # Other websites may not use this server as their own API.
+    if path.startswith('/api/') and request.headers.get('sec-fetch-site') == 'cross-site':
+        return Response(status_code=403)
+    response = await call_next(request)
+    if (HOSTED and SHARED.match(path) and response.status_code == 200
+            and int(response.headers.get('content-length') or 0) > 200):  # shorter means no results
+        response.headers['Cache-Control'] = 'public, max-age=0, s-maxage=1800, stale-while-revalidate=86400'
     if path.startswith('/assets/'):
         response.headers['Cache-Control'] = 'public, max-age=31536000, immutable'  # names are content hashes
     elif not path.startswith('/api/') and not path.endswith('.tar.gz'):
@@ -140,7 +151,8 @@ app.include_router(online_router)
 
 @app.on_event('startup')
 def warm():
-    preload_speech()
+    if not HOSTED:
+        preload_speech()
 
 
 VOICES = {'neerja': 'en-IN-NeerjaNeural', 'aria': 'en-US-AriaNeural', 'jenny': 'en-US-JennyNeural',
@@ -273,7 +285,7 @@ def lyrics(id: str = '', title: str = '', artist: str = '', duration: float = 0)
 
 
 _images = {}
-IMAGE_HOSTS = ('googleusercontent.com', 'ytimg.com', 'ggpht.com')
+IMAGE_HOSTS = ('.googleusercontent.com', '.ytimg.com', '.ggpht.com')
 
 
 @app.get('/api/img')
@@ -285,8 +297,8 @@ def image(u: str):
     if not u.startswith('https://') or not host.endswith(IMAGE_HOSTS):
         raise HTTPException(400)
     if u not in _images:
-        r = requests.get(u, timeout=10)
-        if r.status_code != 200:
+        r = requests.get(u, timeout=10, allow_redirects=False)
+        if r.status_code != 200 or not r.headers.get('content-type', '').startswith('image/') or 'svg' in r.headers['content-type']:
             raise HTTPException(404)
         if len(_images) > 300:
             _images.pop(next(iter(_images)))

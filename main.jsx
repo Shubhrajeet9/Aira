@@ -277,9 +277,11 @@ function hydrate(t) {
     src: URL.createObjectURL(t.file),
   };
 }
+const PUBLIC_SITE = !["localhost","127.0.0.1"].includes(location.hostname);
 function App() {
   const wallpaper = useWallpaper();
   const install=useInstall();
+  const [miniVideo,showMini]=state(false);
   const [videoOpen,showVideo]=state(false);
   const [videoError,videoNotice]=state("");
   const videoHost=useRef(null);
@@ -290,7 +292,7 @@ function App() {
     return ()=>{player.destroyVideo();player.host=null;player.onVideoError=null};
   },[]);
   function closeVideo(){
-    player.src="";showVideo(false);videoNotice("");S(false);U(0);
+    player.src="";showVideo(false);showMini(false);videoNotice("");S(false);U(0);
     setQueueTab("");
   }
   const [following, follow] = saved("followedArtists", []);
@@ -628,7 +630,8 @@ function App() {
     if (openQueue && !full && !queueTab) setQueueTab("Up next");
     // YouTube Music songs play in an off-screen YouTube player: ARIA's own
     // artwork view stays in front, as for any other song.
-    showVideo(false);videoNotice("");
+    // On a public website the YouTube player is shown, as YouTube requires.
+    showVideo(false);showMini(PUBLIC_SITE && !!a.embedded);videoNotice("");
     player.src = a.src;
     requestedSong.current = voiceRequest ? i : null;
     localStorage.position = 0;
@@ -1432,7 +1435,7 @@ function App() {
             <Headphones />
           </button>
         </header>
-        <div className={"video-dock"+(videoOpen?"":" video-offscreen")} aria-hidden={!videoOpen}>
+        <div className={"video-dock"+(videoOpen?"":miniVideo?" video-mini":" video-offscreen")} aria-hidden={!videoOpen && !miniVideo}>
           <div className="video-surface" ref={videoHost}/>
           <div className="video-label">
             <div><strong>{t.title}</strong><small>{t.artist}</small></div>

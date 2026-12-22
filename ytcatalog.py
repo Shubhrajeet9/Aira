@@ -52,6 +52,8 @@ def cached(key, ttl, fn):
     if hit and time.time() - hit[0] < ttl:
         return hit[1]
     value = fn()
+    if not value or value == {"tracks": []}:
+        return value  # nothing found, or YouTube Music failed: ask again next time
     with _cache_lock:
         _cache[key] = (time.time(), value)
         if len(_cache) > 500:

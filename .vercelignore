@@ -1,0 +1,17 @@
+# Not needed online (keeps a CLI upload under Vercel's 100 MB limit)
+.git
+.deps
+.voice-deps
+.voice-model
+.voice-test
+node_modules
+dist
+__pycache__
+*.zip
+*.log
+*.wav
+public/hindi.tar.gz
+public/india.tar.gz
+/*.png
+/*.jpg
+.env*
