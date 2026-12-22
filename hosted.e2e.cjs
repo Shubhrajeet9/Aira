@@ -1,10 +1,21 @@
-// ARIA as a public website (Vercel): the YouTube player must be visible, at
-// least 200 x 200 px, uncovered and on screen, on a computer and on a phone.
+// ARIA on phones, tablets, laptops and desktops: the YouTube player is hidden
+// by default. When switched on in Settings it must be at least 200 x 200 px,
+// uncovered and on screen.
 //   VERCEL=1 ARIA_PORT=5199 python server.py
 //   node hosted.e2e.cjs [origin]      (default http://aria.localhost:5199)
 // SHOTS=<folder> saves screenshots. BROWSER=chrome|msedge.
 const { chromium, devices } = require("playwright"), assert = require("node:assert/strict");
 const origin = process.argv[2] || "http://aria.localhost:5199";
+async function setHidden(page, on) {
+  const menu = page.getByRole("button", { name: "Settings", exact: true }).first();
+  if (!(await menu.isVisible()) || page.viewportSize().width < 760) await page.locator("header button").first().click();
+  await menu.click();
+  const toggle = page.getByRole("switch", { name: "Hide the YouTube player" });
+  await toggle.scrollIntoViewIfNeeded();
+  assert.equal(await toggle.isChecked(), !on, "setting before the change");
+  await toggle.click();
+  await page.reload({ waitUntil: "domcontentloaded" }); // must be remembered
+}
 async function run(name, options) {
   const browser = await chromium.launch({ channel: process.env.BROWSER || "msedge", args: ["--mute-audio", "--autoplay-policy=no-user-gesture-required"] });
   try {
@@ -13,6 +24,7 @@ async function run(name, options) {
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await page.goto(origin, { waitUntil: "domcontentloaded" });
+    await setHidden(page, false);
     const search = page.locator(".search input");
     await search.fill("Kesariya Arijit Singh");
     await search.press("Enter");
@@ -37,21 +49,13 @@ async function run(name, options) {
     await browser.close();
   }
 }
-// "Hide the YouTube player" in Settings: hidden on this device, remembered,
-// and back only while a song waits for a tap (phones can block sound).
+// Hidden without changing any setting, and back only while a song waits for a tap (phones can block sound).
 async function hidden(name, options) {
   const browser = await chromium.launch({ channel: process.env.BROWSER || "msedge", args: ["--mute-audio", "--autoplay-policy=no-user-gesture-required"] });
   try {
     const context = await browser.newContext(options), page = await context.newPage();
     page.setDefaultTimeout(25000);
     await page.goto(origin, { waitUntil: "domcontentloaded" });
-    if (name === "phone") await page.locator("header button").first().click();
-    await page.getByRole("button", { name: "Settings", exact: true }).first().click();
-    const toggle = page.getByRole("switch", { name: "Hide the YouTube player" });
-    await toggle.scrollIntoViewIfNeeded();
-    await toggle.click();
-    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}-setting.png` });
-    await page.reload({ waitUntil: "domcontentloaded" }); // remembered
     const play = async (p) => {
       await p.locator(".search input").fill("Kesariya Arijit Singh");
       await p.locator(".search input").press("Enter");
@@ -61,7 +65,7 @@ async function hidden(name, options) {
     await page.waitForFunction(() => Number(document.querySelector("[aria-label=Seek]")?.value) > 1);
     assert.equal(await page.locator(".video-mini").count(), 0, "player hidden");
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}-hidden.png` });
-    console.log(`ok   ${name}: plays with the player hidden, setting remembered`);
+    console.log(`ok   ${name}: plays with the player hidden by default`);
 
     // A stand-in player that starts only when tapped.
     for (const reports of [true, false]) {
@@ -85,7 +89,9 @@ async function hidden(name, options) {
   }
 }
 const { defaultBrowserType, ...phone } = devices["Pixel 7"];
-Promise.allSettled([run("desktop", { viewport: { width: 1440, height: 900 } }), run("laptop", { viewport: { width: 1280, height: 680 } }), run("phone", phone), hidden("desktop", { viewport: { width: 1280, height: 720 } }), hidden("phone", { ...phone, deviceScaleFactor: 1 })]).then((all) => {
+const sizes = { desktop: { viewport: { width: 1440, height: 900 } }, laptop: { viewport: { width: 1280, height: 680 } }, tablet: { viewport: { width: 820, height: 1180 }, hasTouch: true }, phone: { ...phone, deviceScaleFactor: 1 } };
+const picked = Object.entries(sizes).filter(([n]) => !process.env.ONLY || process.env.ONLY.split(",").includes(n));
+Promise.allSettled(picked.flatMap(([n, o]) => [run(n, o), hidden(n, o)])).then((all) => {
   const bad = all.filter((r) => r.status === "rejected");
   bad.forEach((r) => console.error("FAIL", r.reason.message));
   console.log(bad.length ? bad.length + " failed" : "all passed");

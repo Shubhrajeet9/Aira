@@ -277,14 +277,13 @@ function hydrate(t) {
     src: URL.createObjectURL(t.file),
   };
 }
-const PUBLIC_SITE = !["localhost","127.0.0.1"].includes(location.hostname);
 function App() {
   const wallpaper = useWallpaper();
   const install=useInstall();
-  // Public site: a small visible YouTube player. A listener can hide it on their
-  // own device; it returns when the phone needs a tap in it to start the song.
+  // The YouTube player is hidden unless turned on in Settings. It also appears
+  // while a song needs a tap in it to start, which phones can require.
   const [miniVideo,showMini]=state(false);
-  const [hidePlayer,setHidePlayer]=saved("hideYouTubePlayer",false);
+  const [hidePlayer,setHidePlayer]=saved("hidePlayer",true);
   const [tapNeeded,askTap]=state(false);
   const playerCard=tapNeeded || (miniVideo && !hidePlayer);
   const [videoOpen,showVideo]=state(false);
@@ -634,10 +633,9 @@ function App() {
       remember([a]);
     }
     if (openQueue && !full && !queueTab) setQueueTab("Up next");
-    // YouTube Music songs play in an off-screen YouTube player: ARIA's own
-    // artwork view stays in front, as for any other song.
-    // On a public website the YouTube player is shown, as YouTube requires.
-    showVideo(false);showMini(PUBLIC_SITE && !!a.embedded);askTap(false);videoNotice("");
+    // ARIA's own artwork view stays in front; the YouTube player is off-screen
+    // or a small card (see playerCard).
+    showVideo(false);showMini(!!a.embedded);askTap(false);videoNotice("");
     player.src = a.src;
     requestedSong.current = voiceRequest ? i : null;
     localStorage.position = 0;
@@ -2021,13 +2019,13 @@ function App() {
                 <Background {...wallpaper}/>
                 <VoiceSettings config={voiceConfig} change={changeVoice} />
                 <h3>Library &amp; playback</h3>
-                {PUBLIC_SITE && <section className="aria-settings">
+                <section className="aria-settings">
                   <label className="aria-toggle">
                     <strong>Hide the YouTube player</strong>
                     <input type="checkbox" role="switch" checked={hidePlayer} onChange={e=>setHidePlayer(e.target.checked)}/>
                   </label>
                   <p>On this device only. It still appears when a song needs a tap to start.</p>
-                </section>}
+                </section>
                 <div className="pref-links">
                 <button onClick={() => input.current.click()}>
                   <Folder />
