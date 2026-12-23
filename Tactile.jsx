@@ -1,5 +1,6 @@
 import React, {useEffect,useMemo,useRef,useState} from "react";
-import {Heart} from "lucide-react";
+import {Heart,MicVocal} from "lucide-react";
+import {ScreenLyrics} from "./lyrics";
 import "./tactile.css";
 
 const clamp = n => Math.max(0,Math.min(100,Math.round(n)));
@@ -93,10 +94,55 @@ function Bars({track,analyser,time,duration,playing}){
   </div>
 }
 
-export default function Tactile({track,cover,retry,playing,time,duration,analyser,controls,seekBar,volume,setVolume,like,liked,position,total,expand}){
-  const [,prev,play,next,repeat]=React.Children.toArray(controls.props.children);
+// Hold an arrow to run through the song, faster the longer it's held, as on a
+// tape player. The display runs along; the music jumps there on release.
+function useScan({time,duration,seek,next,id}){
+  const [at,setAt]=useState(null);
+  const latest=useRef();latest.current={time,duration,seek,next};
+  const run=useRef(null),held=useRef(false);
+  function stop(commit){
+    const r=run.current;
+    if(!r)return;
+    clearTimeout(r.timer);
+    run.current=null;
+    if(r.at!==undefined && commit)latest.current.seek(r.at);
+    setAt(null);
+  }
+  useEffect(()=>()=>stop(false),[id]);
+  const keys=direction=>({
+    onPointerDown:e=>{
+      held.current=false;
+      if(!e.isPrimary || e.button!==0 || latest.current.duration<=1)return;
+      e.target.closest("button")?.setPointerCapture(e.pointerId); // on the button, so a tap still clicks it
+      const r=run.current={};
+      let steps=0;
+      const step=()=>{
+        if(run.current!==r)return;
+        if(!steps++){held.current=true;r.at=latest.current.time;navigator.vibrate?.(12)}
+        r.at+=direction*(steps<15?1:steps<35?2:4);
+        if(r.at>=latest.current.duration){stop(false);latest.current.next();return}
+        r.at=Math.max(0,r.at);
+        setAt(r.at);
+        r.timer=setTimeout(step,100);
+      };
+      r.timer=setTimeout(step,450);
+    },
+    onPointerUp:()=>stop(true),
+    onPointerCancel:()=>stop(true),
+    onLostPointerCapture:()=>stop(true),
+    onContextMenu:e=>e.preventDefault(), // a long press on a phone
+    onClickCapture:e=>{if(held.current){held.current=false;e.preventDefault();e.stopPropagation()}},
+  });
+  return [at,keys];
+}
+
+export default function Tactile({track,cover,retry,playing,time,duration,analyser,controls,seekBar,volume,setVolume,like,liked,position,total,expand,seek,next:skip,clock}){
+  const [shuffle,prev,play,next,repeat]=React.Children.toArray(controls.props.children);
+  const [scan,hold]=useScan({time,duration,seek,next:skip,id:track.id});
+  const [lyrics,showLyrics]=useState(()=>localStorage.walkmanLyrics==="1");
+  const now=scan??time;
   function push(event){
-    const button=event.target.closest(".transport-well button,.repeat-bed button");
+    const button=event.target.closest(".transport-well button,.mode-keys button");
     if(!button)return;
     button.classList.add("pushed");
     setTimeout(()=>button.classList.remove("pushed"),125);
@@ -108,22 +154,30 @@ export default function Tactile({track,cover,retry,playing,time,duration,analyse
         <div className="perforations"/>
         <div className="stereo-status" data-lit={playing}><i/>STEREO　/　01</div>
       </div>
-      <div className="bezel"><div className="readout">
+      <div className="bezel"><div className={"readout"+(lyrics?" with-lyrics":"")}>
         <button className="sleeve" onClick={expand} aria-label="Expand cover">
           <img key={track.id} src={cover} alt={track.title} onError={e=>retry(e.currentTarget,track)} style={{animationPlayState:"running,"+(playing?"running":"paused")}}/>
         </button>
         <div className="screen-right">
-          <div className="screen-label"><span>● NOW PLAYING</span><span>{digits(position)} / {digits(total)}</span></div>
+          <div className="screen-label"><span>{scan===null?"● NOW PLAYING":scan>=time?"▶▶ FORWARD":"◀◀ REWIND"}</span><span>{digits(position)} / {digits(total)}</span></div>
           <div key={"song-"+track.id} aria-live="polite" className="screen-song">
             <strong title={track.title}>{track.title}</strong>
             <small title={track.artist}>{track.artist}</small>
           </div>
           <button className="stereo-heart" disabled={!track.id} aria-label={liked?"Unlike":"Like"} aria-pressed={liked} onClick={like}><Heart/></button>
-          {React.cloneElement(seekBar,{wave:<Bars key={track.id} {...{track,analyser,time,duration,playing}}/>})}
+          {lyrics && <ScreenLyrics track={track} clock={clock} seek={seek}/>}
+          {React.cloneElement(seekBar,{time:now,wave:<Bars key={track.id} {...{track,analyser,time:now,duration,playing}}/>})}
         </div>
       </div></div>
-      <div className="transport-well">{prev}{play}{next}</div>
-      <div className="repeat-bed">{repeat}</div>
+      <div className="transport-well">
+        <span title="Previous · Hold to rewind" {...hold(-1)}>{prev}</span>{play}<span title="Next · Hold to go forward" {...hold(1)}>{next}</span>
+      </div>
+      <div className="mode-keys">
+        {shuffle}
+        <button title={lyrics?"Hide lyrics":"Lyrics"} aria-label="Lyrics" aria-pressed={lyrics} className={lyrics?"active":""}
+          onClick={()=>{localStorage.walkmanLyrics=lyrics?"":"1";showLyrics(!lyrics)}}><MicVocal/></button>
+        {repeat}
+      </div>
       <Dial volume={volume} setVolume={setVolume}/>
     </div>
   </div>

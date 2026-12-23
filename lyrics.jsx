@@ -26,6 +26,59 @@ async function translateLine(line, pair, signal) {
   return value;
 }
 
+async function fetchLyrics(track, signal) {
+  const q = new URLSearchParams({
+    id: track.video || (track.quality==="Audius" ? "" : track.audioId || ""),
+    title: track.title || "",
+    artist: track.artist || "",
+    duration: String(Math.round(track.duration || 0)),
+  });
+  const r = await fetch("/api/lyrics?" + q, { signal });
+  const d = r.ok ? await r.json() : { none: true };
+  if (d.synced) d.synced = d.synced.filter((l, i, a) => l.text || (a[i - 1] && a[i - 1].text));
+  return d;
+}
+
+/** Lyrics on the Walkman's screen. Follows the song; tap a line to go there. */
+export function ScreenLyrics({ track, clock, seek }) {
+  const [data, setData] = useState({ loading: true }), [active, setActive] = useState(-1);
+  const box = useRef(), touched = useRef(0);
+  const offset = Number(localStorage.getItem("lyricsOffset:" + track.id)) || 0;
+  useEffect(() => {
+    setData({ loading: true });
+    setActive(-1);
+    if (!track.id) return setData({ none: true });
+    const c = new AbortController();
+    fetchLyrics(track, c.signal).then(setData, (e) => e.name !== "AbortError" && setData({ none: true, failed: true }));
+    return () => c.abort();
+  }, [track.id]);
+  useEffect(() => {
+    if (!data.synced?.length) return;
+    let frame;
+    const tick = () => {
+      const now = clock() + 0.2 - offset;
+      setActive(data.synced.findLastIndex((l) => l.t <= now));
+      frame = requestAnimationFrame(tick);
+    };
+    tick();
+    return () => cancelAnimationFrame(frame);
+  }, [data, offset]);
+  useEffect(() => {
+    const view = box.current, line = view?.children[Math.max(0, active)];
+    if (!data.synced || !line || Date.now() - touched.current < 3500) return;
+    view.scrollTo({ top: line.offsetTop - (view.clientHeight - line.clientHeight) / 2, behavior: "smooth" });
+  }, [active, data]);
+  const hold = () => (touched.current = Date.now());
+  return (
+    <div className={"screen-lyrics" + (data.synced ? " synced" : "")} ref={box} onWheel={hold} onTouchMove={hold} role="region" aria-label="Lyrics" tabIndex={0}>
+      {data.synced?.length ? data.synced.map((l, i) => (
+        <p key={i} className={i === active ? "on" : ""} onClick={() => { touched.current = 0; seek(Math.max(0, l.t + offset)); }}>{l.text || "♪"}</p>
+      )) : data.plain ? data.plain.split("\n").map((l, i) => <p key={i}>{l || "\u00a0"}</p>)
+        : <p className="note">{data.loading ? "Finding lyrics…" : data.failed ? "Couldn't reach the lyrics service." : "No lyrics available for this song."}</p>}
+    </div>
+  );
+}
+
 // Time-synced lyrics, Apple Music / YouTube Music style: the current line is
 // highlighted and kept centred, tap any line to jump there.
 export default function Lyrics({ track, clock, seek, playing, close, guitar, recording, duration, playPractice, playTimed }) {
@@ -119,18 +172,8 @@ export default function Lyrics({ track, clock, seek, playing, close, guitar, rec
       return;
     }
     const c = new AbortController();
-    const q = new URLSearchParams({
-      id: track.video || (track.quality==="Audius" ? "" : track.audioId || ""),
-      title: track.title || "",
-      artist: track.artist || "",
-      duration: String(Math.round(track.duration || 0)),
-    });
-    fetch("/api/lyrics?" + q, { signal: c.signal })
-      .then((r) => (r.ok ? r.json() : { none: true }))
-      .then((d) => {
-        if (d.synced) d.synced = d.synced.filter((l, i, a) => l.text || (a[i - 1] && a[i - 1].text));
-        setData(d);
-      })
+    fetchLyrics(track, c.signal)
+      .then(setData)
       .catch((e) => e.name !== "AbortError" && setData({ none: true, failed: true }));
     return () => c.abort();
   }, [track?.id, study && guitar]);

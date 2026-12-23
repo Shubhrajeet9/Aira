@@ -38,11 +38,11 @@
 .screen-right {position:absolute;left:33.8%;right:3.8%;top:10.7%;bottom:12.8%;min-width:0;--lime:#d6f553}
 .screen-label {display:flex;align-items:center;justify-content:space-between}
 .screen-label span:first-child {color:var(--lime);font-size:1.34cqw;letter-spacing:.105em}
-.screen-song {margin-top:1.06cqw;max-width:89%;animation:stereo-change .26s ease-out}
+.screen-song {margin-top:.75cqw;max-width:89%;animation:stereo-change .26s ease-out}
 @keyframes stereo-change {from{opacity:0;transform:translateY(.6cqw)}}
 .screen-song strong,.screen-song small {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.screen-song strong {font-size:4.7cqw;line-height:1.12;letter-spacing:-.052em;font-weight:810}
-.screen-song small {margin-top:.38cqw;color:#c4c1bd;font-size:2.15cqw;font-weight:640;line-height:1.24;letter-spacing:-.03em}
+.screen-song strong {font-size:4.7cqw;line-height:1.26;letter-spacing:-.052em;font-weight:810}
+.screen-song small {margin-top:0;color:#c4c1bd;font-size:2.15cqw;font-weight:640;line-height:1.24;letter-spacing:-.03em}
 .stereo-heart {position:absolute;right:0;top:11%;width:4.8cqw;height:4.8cqw}
 .stereo-heart svg {width:3.35cqw;height:3.35cqw;stroke-width:2}
 .stereo-heart[aria-pressed=true] svg {color:#ff6036;fill:currentColor;animation:heart-tap .32s}
@@ -55,12 +55,14 @@
 .sound-bars:after {content:"";position:absolute;left:var(--played);top:0;height:100%;width:.25cqw;background:#f2fbc6;transform:translateX(-50%)}
 .hardware .stereo-seek:focus-within .sound-bars {outline:2px solid var(--lime);outline-offset:2px;border-radius:4px}
 .hardware .seek-wait {font:500 1.35cqw monospace;padding:.4cqw;background:#101013;color:#eee}
-.transport-well,.repeat-bed {position:absolute;top:74.4%;height:17%;display:grid}
+.transport-well,.mode-keys {position:absolute;top:74.4%;height:17%;display:grid}
 .transport-well {left:4.75%;width:40.2%;grid-template-columns:1fr 1.35fr 1fr;gap:.65cqw;
   padding:.47cqw .42cqw 1.1cqw;background:linear-gradient(#605c55,#aaa49b);border-radius:2.5cqw;
   box-shadow:inset 0 -.42cqw .45cqw #0003,0 .2cqw .19cqw #fff}
-.repeat-bed {left:57.55%;width:8.85%;padding:.78cqw 0 1cqw}
-.hardware .transport-well button,.hardware .repeat-bed button {
+.mode-keys {left:47.4%;width:30.4%;padding:.78cqw 0 1cqw;grid-template-columns:repeat(3,1fr);gap:1.5cqw}
+.transport-well>span {display:grid;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.hardware .transport-well>span button {touch-action:none}
+.hardware .transport-well button,.hardware .mode-keys button {
   border-radius:1.98cqw;width:100%;height:100%;background:linear-gradient(145deg,#fffefa,#e9e5dd);
   box-shadow:inset 0 .25cqw .3cqw white,inset 0 -.18cqw .19cqw #cfc9c1,
     0 .6cqw .12cqw #c8c2b9,0 .86cqw .41cqw #332b2270;
@@ -69,10 +71,10 @@
 .hardware .transport-well .play {background:linear-gradient(150deg,#ff8950,#ff561e);box-shadow:inset 0 .29cqw .32cqw #ffc192,inset 0 -.2cqw .18cqw #e54c0e,0 .6cqw .12cqw #c6400b,0 .87cqw .48cqw #5423138f}
 .hardware .transport-well svg {width:2.5cqw;height:2.5cqw;fill:currentColor}
 .hardware .transport-well .play svg {width:3.2cqw;height:3.2cqw}
-.repeat-bed svg {width:2.65cqw;height:2.65cqw}
-.hardware .repeat-bed .active {color:#b53908;background:#ffefe1}
-.hardware :is(.transport-well,.repeat-bed) button:active,
-.hardware :is(.transport-well,.repeat-bed) button.pushed {transform:translateY(.59cqw);box-shadow:inset 0 .23cqw .65cqw #38251848,0 .17cqw .2cqw #32251477;transition-duration:45ms}
+.mode-keys svg {width:2.65cqw;height:2.65cqw}
+.hardware .mode-keys .active {color:#b53908;background:#ffefe1}
+.hardware :is(.transport-well,.mode-keys) button:active,
+.hardware :is(.transport-well,.mode-keys) button.pushed {transform:translateY(.59cqw);box-shadow:inset 0 .23cqw .65cqw #38251848,0 .17cqw .2cqw #32251477;transition-duration:45ms}
 .dial-block {position:absolute;width:14.85%;aspect-ratio:1;right:5.15%;top:71%;color:#484642}
 .dial-block .graduations {position:absolute;inset:0;width:100%;height:100%}
 .dial {position:absolute;inset:12.5%;border-radius:50%;cursor:grab;touch-action:none;user-select:none;
@@ -86,6 +88,24 @@
 .app .hardware :focus-visible {outline-color:#9144ef;outline-offset:.32cqw}
 .stereo-footer .now,.stereo-footer .tools .vol,.stereo-footer .tools input {display:none}
 .app .stereo-footer {grid-template-columns:auto 1fr}
+/* Lyrics on the screen */
+.screen-lyrics {position:absolute;inset:7cqw 0 5.4cqw;overflow-y:auto;scrollbar-width:none;border-radius:.6cqw;
+  mask-image:linear-gradient(transparent,#000 14% 86%,transparent)}
+.screen-lyrics p {margin:0;padding:.42cqw 0;font-size:2.45cqw;line-height:1.32;font-weight:680;letter-spacing:-.02em;color:#8d8a87;transition:color .2s;overflow-wrap:anywhere}
+.screen-lyrics.synced p {cursor:pointer}
+.screen-lyrics p:first-child {padding-top:5cqw}
+.screen-lyrics p:last-child {padding-bottom:6cqw}
+.screen-lyrics .on {color:var(--lime)}
+.screen-lyrics .note {color:#c4c1bd}
+.with-lyrics .screen-song {margin-top:.8cqw;display:flex;align-items:baseline;gap:1.2cqw}
+.with-lyrics .screen-song strong {flex:0 1 auto;min-width:0}
+.with-lyrics .screen-song small {flex:1 1 30%;min-width:0}
+.with-lyrics .screen-song strong {font-size:3.1cqw}
+.with-lyrics .screen-song small {font-size:1.7cqw}
+.with-lyrics .stereo-heart {top:10%;width:3.8cqw;height:3.8cqw}
+.with-lyrics .stereo-heart svg {width:2.7cqw;height:2.7cqw}
+.hardware .with-lyrics .stereo-seek {height:4.6cqw}
+.with-lyrics .sound-bars,.hardware .with-lyrics .stereo-seek input {height:2.6cqw}
 @media(max-width:740px){
  .app .stereo-footer .tools {gap:8px}
 }
@@ -100,7 +120,7 @@
  .stereo-brand {font-size:6cqw}
  .stereo-status {font-size:2.25cqw}
  .perforations {left:30%;width:36%;background-size:2cqw 1.6cqw}
- .bezel {top:12%;height:61%;padding:1cqw}
+ .bezel {top:12%;height:57.5%;padding:1cqw}
  .readout .sleeve {left:5%;top:9%;height:auto;width:35%}
  .screen-right {inset:0;pointer-events:none}
  .screen-right button,.screen-right .stereo-seek {pointer-events:auto}
@@ -112,9 +132,21 @@
  .stereo-heart {top:37%;left:43%;width:11cqw;height:11cqw}
  .stereo-heart svg {width:6cqw;height:6cqw}
  .hardware .stereo-seek {inset:auto 5% 7%;width:90%;height:30%;font-size:3cqw}
- .transport-well {left:4%;top:79%;width:54%;height:12%}
- .repeat-bed {left:60%;width:12%;top:79%;height:12%}
- .dial-block {width:23%;right:3%;top:76%}
+ .transport-well {left:4%;top:83.5%;width:60%;height:12.5%}
+ .mode-keys {left:4%;width:60%;top:71.5%;height:10%;gap:2.4cqw;padding:.8cqw 0 1.6cqw}
+ .dial-block {width:27%;right:4%;top:73.5%}
  .dial-block span {font-size:2.6cqw}
- .hardware .transport-well button svg,.hardware .repeat-bed button svg {width:5cqw;height:5cqw}
+ .hardware .transport-well button svg,.hardware .mode-keys button svg {width:5cqw;height:5cqw}
+ .hardware .transport-well .play svg {width:6.4cqw;height:6.4cqw}
+ .with-lyrics .sleeve {width:17%;top:6%;left:4%}
+ .with-lyrics .screen-label {left:25%;top:6.5%}
+ .with-lyrics .screen-song {left:25%;right:17%;top:12.5%;margin:0;display:block}
+ .with-lyrics .screen-song strong {font-size:4.6cqw}
+ .with-lyrics .screen-song small {font-size:3.2cqw}
+ .with-lyrics .stereo-heart {left:auto;right:3%;top:12%;width:11cqw;height:11cqw}
+ .with-lyrics .stereo-heart svg {width:5.4cqw;height:5.4cqw}
+ .screen-lyrics {inset:29% 5% 20%;pointer-events:auto}
+ .screen-lyrics p {font-size:4.5cqw;padding:.9cqw 0}
+ .hardware .with-lyrics .stereo-seek {height:9.5cqw;inset:auto 5% 4.5%}
+ .with-lyrics .sound-bars,.hardware .with-lyrics .stereo-seek input {height:5cqw}
 }

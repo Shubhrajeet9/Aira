@@ -25,7 +25,7 @@ export function VoiceSettings({ config, change }) {
       </label>
       <p>
         Say “Hey ARIA” or “OK ARIA” while ARIA is open. The wake word is detected on this computer. Audio is sent for
-        recognition only after you say it. Without hands-free, press the ARIA button or Alt+A.
+        recognition only after you say it. Without hands-free, press Alt+A.
       </p>
       <details>
         <summary>Voice & language</summary>

@@ -32,7 +32,7 @@ export async function createWakeDetector(mic, onWake) {
   try {
     model = await loadModel();
   } catch {
-    throw new VoiceError("wake-model", "Couldn't load the wake word model. Use the ARIA button instead.");
+    throw new VoiceError("wake-model", "Couldn't load the wake word model. Press Alt+A instead.");
   }
   let recognizer = null;
   let paused = false;

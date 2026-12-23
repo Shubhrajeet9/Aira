@@ -59,7 +59,7 @@ async function session(wav, { config = {}, speech = {}, realRecognition = false 
     [config, speech],
   );
   await page.goto(ORIGIN, { waitUntil: "domcontentloaded" });
-  await page.getByLabel("Ask ARIA").waitFor();
+  await page.getByLabel("Voice search").waitFor();
   const volume = () => page.getByLabel("Volume", { exact: true }).first().inputValue().then(Number);
   const hud = () => page.locator(".voice-hud").innerText().catch(() => "");
   return { browser, page, errors, volume, hud };
@@ -69,11 +69,11 @@ const tests = {
   async "push-to-talk: button, browser recognizer, command runs"() {
     const s = await session("aria-command.wav", { speech: { say: "volume 30" } });
     try {
-      await s.page.getByLabel("Ask ARIA").click();
+      await s.page.keyboard.press("Alt+A");
       await s.page.waitForFunction(() => document.querySelector(".voice-hud")?.innerText.includes("Volume 30%"), null, { timeout: 8000 });
       assert.equal(await s.volume(), 0.3);
       // The microphone is released after a push-to-talk request.
-      await s.page.waitForFunction(() => !document.querySelector(".ask-aria.active"));
+      await s.page.waitForFunction(() => !document.querySelector(".voice-hud.listening"));
       assert.deepEqual(s.errors, []);
     } finally {
       await s.browser.close();
@@ -96,7 +96,7 @@ const tests = {
     const s = await session("aria-mixed.wav", { speech: { fail: "network" } });
     try {
       const before = await s.volume();
-      await s.page.getByLabel("Ask ARIA").click();
+      await s.page.keyboard.press("Alt+A");
       await s.page.waitForFunction((v) => Number(document.querySelector('input[aria-label="Volume"]').value) < v, before, { timeout: 40000 });
       console.log("    heard:", (await s.hud()).replace(/\s+/g, " "));
       assert.deepEqual(s.errors, []);
@@ -160,7 +160,7 @@ const tests = {
   async "catalog: a clear request plays the song"() {
     const s = await session("aria-command.wav", { speech: { say: "play Perfect by Ed Sheeran" } });
     try {
-      await s.page.getByLabel("Ask ARIA").click();
+      await s.page.keyboard.press("Alt+A");
       await s.page.waitForFunction(() => /Playing Perfect/i.test(document.querySelector(".voice-hud")?.innerText || ""), null, { timeout: 20000, polling: 250 });
       assert.deepEqual(s.errors, []);
     } finally {
@@ -172,7 +172,7 @@ const tests = {
     // A misheard Marathi request from a real session.
     const s = await session("aria-command.wav", { speech: { say: "play ridaat waja something marathi song" } });
     try {
-      await s.page.getByLabel("Ask ARIA").click();
+      await s.page.keyboard.press("Alt+A");
       await s.page.waitForFunction(() => /Here's what I found/i.test(document.querySelector(".voice-hud")?.innerText || ""), null, { timeout: 20000, polling: 250 });
       const box = await s.page.locator("header input").first().inputValue();
       assert.match(box, /ridaat/i, "search box shows what was heard");

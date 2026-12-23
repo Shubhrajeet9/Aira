@@ -23,29 +23,26 @@
 .main-nav button:hover {background:#ffffff1c;color:#fff}
 .main-nav .here,.main-nav .here:hover {background:#fff;color:#131115}
 .app header .search,.app header .voice-tools,.app header .settings {grid-row:1}
-.app header>.settings,.app header .voice,.app header .ask-aria {width:42px;height:42px;padding:0;border-radius:50%;background:#00000052;border:1px solid #ffffff14;color:#fff;justify-content:center}
-.app header .ask-aria {color:#8fe2ff}
-.app header .ask-aria span {display:none}
-.app header>.settings:hover,.app header .voice:hover,.app header .ask-aria:hover {background:#ffffff26;color:#fff}
-.app header .ask-aria.enabled {border-color:#63deff8a}
+.app header>.settings,.app header .voice {width:42px;height:42px;padding:0;border-radius:50%;background:#00000052;border:1px solid #ffffff14;color:#fff;justify-content:center}
+.app header>.settings:hover,.app header .voice:hover {background:#ffffff26;color:#fff}
 .app header .search+.voice-tools {margin:0}
 .app header .voice-tools {gap:10px;position:absolute;right:calc(var(--pad) + 52px);top:20px}
 .app header>.settings {position:absolute;right:var(--pad);top:20px}
 
 /* Search is a round button that opens into a field. The input covers it, so one
    tap goes straight to typing. */
-.app header .search {position:absolute;top:20px;right:calc(var(--pad) + 156px);width:42px;height:42px;padding:0 11px;background:#00000052;border-color:#ffffff14;color:#fff;box-shadow:none;transition:width .2s ease-out;overflow:hidden;cursor:pointer}
+.app header .search {position:absolute;top:20px;right:calc(var(--pad) + 104px);width:42px;height:42px;padding:0 11px;background:#00000052;border-color:#ffffff14;color:#fff;box-shadow:none;transition:width .2s ease-out;overflow:hidden;cursor:pointer}
 .app header .search>svg,.app header .search-spinner {width:19px;height:19px;pointer-events:none}
 .app header .search input {position:absolute;inset:0;width:100%;opacity:0;cursor:pointer;font-size:15px}
 .app header .search :is(kbd,button) {display:none}
 .app header .search:hover {background:#ffffff26}
-.app header .search:is(:focus-within,.open) {width:min(340px,calc(50vw - var(--pad) - 400px));min-width:190px;background:#1c1820f2;cursor:text}
+.app header .search:is(:focus-within,.open) {width:min(340px,calc(50vw - var(--pad) - 348px));min-width:190px;background:#1c1820f2;cursor:text}
 .app header .search:is(:focus-within,.open) input {opacity:1;padding:0 40px;cursor:text}
 .app header .search.open button {display:flex;margin-left:auto;width:26px;height:26px;z-index:1}
 /* With search open on a narrower window the menu keeps only its icons. */
 @media(min-width:901px) and (max-width:1240px) {
  .app header:has(.search:focus-within,.search.open) .main-nav button {font-size:0;gap:0;padding:9px 13px}
- .app header .search:is(:focus-within,.open) {width:min(260px,calc(50vw - var(--pad) - 270px))}
+ .app header .search:is(:focus-within,.open) {width:min(260px,calc(50vw - var(--pad) - 218px))}
  .app header .back {margin-left:0}
  .app header:has(.back) .brand {display:none}
 }
@@ -66,9 +63,8 @@
 .app footer .tools {grid-column:3;grid-row:1;gap:15px}
 .app footer .tools input {width:66px;max-width:66px}
 .app footer .quality {display:block}
-.app footer.stereo-footer {width:auto;height:64px;margin-top:20px;grid-template-columns:auto auto;padding:0 26px}
-.app footer.stereo-footer>.controls {grid-column:1}
-.app footer.stereo-footer .tools {grid-column:2}
+.app footer.stereo-footer {width:auto;height:64px;margin-top:20px;grid-template-columns:auto;padding:0 26px}
+.app footer.stereo-footer .tools {grid-column:1}
 @media(max-width:1180px) {.app footer .quality,.app footer .tools input {display:none}}
 
 /* Walkman */
@@ -125,9 +121,9 @@
 @media(max-width:740px) {
  .app {--player:74px}
  .app header .voice-tools {gap:6px;right:calc(var(--pad) + 46px)}
- .app header>.settings,.app header .voice,.app header .ask-aria,.app header .search {width:40px;height:40px}
- .app header .search {right:calc(var(--pad) + 138px);padding:0 10px}
- .app header .search:is(:focus-within,.open) {width:calc(100vw - 2*var(--pad) - 138px)}
+ .app header>.settings,.app header .voice,.app header .search {width:40px;height:40px}
+ .app header .search {right:calc(var(--pad) + 92px);padding:0 10px}
+ .app header .search:is(:focus-within,.open) {width:calc(100vw - 2*var(--pad) - 92px)}
  .app header:has(.search.open) .back {display:none}
  .app header:has(.search:focus-within) :is(.brand,.back) {display:none}
  .app header .search input {font-size:16px}

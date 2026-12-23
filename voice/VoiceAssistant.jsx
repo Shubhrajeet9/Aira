@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AudioLines, Mic, MicOff } from "lucide-react";
+import { Mic, MicOff } from "lucide-react";
 import { useVoiceAssistant } from "./useVoiceAssistant.js";
 import { LABELS } from "./session.mjs";
 import VoiceSearch from "./VoiceSearch.jsx";
@@ -10,7 +10,7 @@ import { normalizeReply } from "./understand.mjs";
 const HUD_CLASS = { done: "done", standby: "standby", listening: "listening", thinking: "working", speaking: "speaking", starting: "starting" };
 
 /**
- * The header voice buttons, the floating status ring and voice search.
+ * The header microphone, the floating status ring and voice search.
  * Props are passed straight to useVoiceAssistant, plus `search(term)` for dictation.
  */
 export function VoiceAssistant({ config, change, command, notify, duck, titles, search }) {
@@ -92,16 +92,6 @@ export function VoiceAssistant({ config, change, command, notify, duck, titles, 
       <div className="voice-tools">
         <button className={"voice" + (dictating ? " active" : "")} aria-label="Voice search" title="Voice search" onClick={openSearch}>
           <Mic />
-        </button>
-        <button
-          className={"ask-aria" + (handsFree ? " enabled" : "") + (active ? " active" : "")}
-          aria-label={active ? "Stop listening" : "Ask ARIA"}
-          aria-pressed={active}
-          title={(handsFree ? "Ask ARIA · Hands-free on" : "Ask ARIA") + " (Alt+A)"}
-          onClick={voice.activate}
-        >
-          <AudioLines />
-          <span>ARIA</span>
         </button>
       </div>
       {dictating && <VoiceSearch config={config} duck={duck} search={search} close={closeSearch} perform={perform} titles={titles} />}

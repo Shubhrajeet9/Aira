@@ -1,6 +1,7 @@
 # ARIA
 
 ## What's new
+- **Walkman**: hold the previous or next arrow to run back or forward through the song (a tap still changes song). The lyrics key, between shuffle and repeat, shows the lyrics on its screen: they follow the song, and tapping a line goes there. Test: `node tactile.test.cjs`.
 - **On phones**: the installed app fills the whole screen. ARIA keeps your place in the song after it closes, and the installed app carries on if music was playing. The notification and lock screen show ARIA's song, progress, previous, play and next. (For YouTube songs `engine.js` plays a silent sound alongside, or Chrome would show YouTube's own controls.) On phones YouTube's player stops whenever ARIA is off screen or the phone is locked (background play is part of YouTube Premium); ARIA keeps the place and continues when it is back on screen. Songs from Local Files keep playing. Test: `node media.e2e.cjs`.
 - **New home screen**: one large recommendation (as cards or a flag), rows to browse, and tiles for your mixes, recent songs, artists, radio and library. The menu is Home, Trending, Radio and Library: at the top on laptops, a tab bar on phones and tablets. **Library** holds Liked Songs, Recently Played, Albums, Local Files and playlists. Code: `Home.jsx`, `home.css`, `shell.css`.
 - **Full screen** shows the song, progress bar and controls under the cover or flag. On phones, tapping the song bar opens it, with buttons for Up next, Lyrics and Chords. Test: `node fullscreen.test.cjs`.
@@ -10,7 +11,7 @@
 - **Trending** page: YouTube Music's own home shelves and India charts (top music videos, top songs by language), refreshed every 30 minutes. Set the country with the `ARIA_COUNTRY` environment variable (default `IN`).
 - **Install as an app**: open http://localhost:5187 in Chrome or Edge and click **Install ARIA** in Library or Settings (or the install icon in the address bar). The installed app needs ARIA's server: if it's off, the window says so and continues once ARIA is started. Code: `install.js`, `public/sw.js`. Test: `node install.e2e.cjs`.
 - Next, Previous and Play no longer switch the screen to the full-artwork view. Only clicking a song in a list does that.
-- **ARIA voice assistant** (rebuilt): say “Hey ARIA …” with hands-free on, or press the ARIA button or Alt+A, then speak. Commands: play <song>, play <song> by <artist>, play songs by <artist>, pause, resume, next, previous, volume 40, turn it up/down, mute, what's playing, like this song, skip ahead 30 seconds, restart, shuffle, repeat this, play more like this, stop playing in 20 minutes, stop listening. Hindi, Punjabi, Hinglish and Punglish work too: “Kesariya chalao”, “agla gaana”, “ਆਵਾਜ਼ ਘੱਟ ਕਰੋ”. See **Voice assistant** below.
+- **ARIA voice assistant** (rebuilt): say “Hey ARIA …” with hands-free on, or press Alt+A, then speak. Commands: play <song>, play <song> by <artist>, play songs by <artist>, pause, resume, next, previous, volume 40, turn it up/down, mute, what's playing, like this song, skip ahead 30 seconds, restart, shuffle, repeat this, play more like this, stop playing in 20 minutes, stop listening. Hindi, Punjabi, Hinglish and Punglish work too: “Kesariya chalao”, “agla gaana”, “ਆਵਾਜ਼ ਘੱਟ ਕਰੋ”. See **Voice assistant** below.
 
 Double-click Start ARIA.cmd. Keep the server open while listening. Use the same browser and http://localhost:5187 to retain your library. Browser storage holds copies of imported files, playlists, settings and listening history. Clearing site data removes these copies. Keep your originals.
 
@@ -89,7 +90,7 @@ This is an early local player. The discovery dial influences station generation 
 ## UI
 Signature uses the supplied components/ui/cover-deck.tsx. This shared component directory keeps reusable UI separate from playback state. Vite compiles TypeScript and Tailwind utility classes. Run npx tsc --noEmit to check the carousel. Global styles live in style.css. For optional shadcn scaffolding, configure the @ path alias to the project root in Vite and tsconfig, then run npx shadcn@latest init and select components/ui. Preserve the current global styles when merging generated CSS.
 
-Walkman uses the tactile stereo player with a waveform, raised transport buttons and a rotary volume control.
+Walkman uses the tactile stereo player with a waveform, lyrics on its screen, raised transport buttons (hold an arrow to rewind or go forward) and a rotary volume control.
 
 ## Listening
 Use http://localhost:5187 for streaming. To bring forward data from the previous address, open http://127.0.0.1:5187 in the original browser and select Copy library and open. The copy runs between two local browser windows. It leaves the originals intact.
@@ -111,7 +112,7 @@ The blue ring shows what ARIA is doing: listening (it pulses with your voice), w
 ARIA's voice assistant lives in `voice/`. It replaced the earlier “Hey Alexa” assistant (Alexa is Amazon's trademark).
 
 **Using it**
-- **Push to talk:** press the **ARIA** button or **Alt+A**, then speak. Press it again or Esc to cancel.
+- **Push to talk:** press **Alt+A**, then speak. Press it again or Esc to cancel. The microphone in the header is voice search, which also takes commands such as pause and next.
 - **Hands-free:** turn on **Hands-free “Hey ARIA”** in Settings. Say “Hey ARIA”, “OK ARIA” or “Hi ARIA”, then the request. One breath works: “Hey ARIA, play Kesariya”.
 - **Language:** Settings → Voice & language → Command language. Pick Hinglish or Punglish for Hindi or Punjabi mixed with English, or Hindi or Punjabi for mostly-regional speech.
 - Music drops to the “Music while listening” level while ARIA listens and returns afterwards.

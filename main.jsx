@@ -204,6 +204,7 @@ function SeekBar({ time, duration, seek, wave }) {
   }, []);
   const pointer = useRef(null);
   const value = preview ?? time;
+  const length = duration === 1 ? "–:––" : fmt(duration);
   function position(e) {
     const { left, width } = e.currentTarget.getBoundingClientRect();
     // The thumb centre travels between two half-thumb insets.
@@ -223,10 +224,11 @@ function SeekBar({ time, duration, seek, wave }) {
       <input
         type="range"
         aria-label="Seek"
-        aria-valuetext={fmt(value) + " of " + fmt(duration)}
+        aria-valuetext={fmt(value) + " of " + (duration === 1 ? "unknown" : fmt(duration))}
         title="Seek with ← or → by 5 seconds"
         min={0}
         max={duration}
+        disabled={duration === 1}
         step={0.01}
         value={value}
         style={{ "--pos": (100 * value) / (duration || 1) + "%" }}
@@ -252,7 +254,7 @@ function SeekBar({ time, duration, seek, wave }) {
           if (pointer.current === null) seek(e.target.valueAsNumber);
         }}
       />
-      {wave ? <span>{fmt(duration)}</span> : fmt(duration)}
+      {wave ? <span>{length}</span> : length}
     </div>
   );
 }
@@ -300,6 +302,7 @@ function App() {
   }
   const [following, follow] = saved("followedArtists", []);
   const [coverHome, setCoverHome] = state(false);
+  const [lengths, learn] = saved("songLengths", {});
   const [homeList, setHomeList] = state(null); // a mix or shelf opened on Home
   const [homeArt, setHomeArt] = state("");
   const [local, L] = state([]),
@@ -427,7 +430,13 @@ function App() {
     original = find(id) || idle,
     t = original.catalogArtist ? {...original,artist:original.catalogArtist} : original,
     duration = Number.isFinite(player.duration) && player.duration > 0
-      ? player.duration : t.duration || 1;
+      ? player.duration : t.duration || lengths[t.id] || 1; // 1: not known yet
+  // Some songs arrive without a length. Remember it once the player tells us.
+  useEffect(() => {
+    if (!t.id || t.duration || !(player.duration > 1)) return;
+    const seconds = Math.round(player.duration);
+    if (lengths[t.id] !== seconds) learn((prev) => Object.fromEntries([...Object.entries(prev).slice(-300), [t.id, seconds]]));
+  }, [t.id, duration]);
   useEffect(() => {
     if (!t.legacy) return;
     const controller = new AbortController();
@@ -459,7 +468,7 @@ function App() {
   useEffect(() => {
     if (!ready || !t.src || player.src) return;
     // Back to the same place in the same song.
-    const saved = +localStorage.position || 0, place = t.duration && saved > t.duration - 5 ? 0 : saved;
+    const saved = +localStorage.position || 0, whole = t.duration || lengths[t.id], place = whole && saved > whole - 5 ? 0 : saved;
     const carryOn = localStorage.listening === "1" && (installed() || document.wasDiscarded);
     player.src = t.src;
     if (!player.src) return;
@@ -533,7 +542,7 @@ function App() {
   }
   function seek(n) {
     if (!player.src || !Number.isFinite(n)) return;
-    const target = Math.max(0, Math.min(duration, n));
+    const target = Math.max(0, duration > 1 ? Math.min(duration, n) : n);
     player.currentTime = target;
     U(target);
     tellPosition(target);
@@ -590,7 +599,7 @@ function App() {
     });
   }, [t.id, t.title, t.cover]);
   function tellPosition(position) {
-    if (!t.id || !(duration > 0)) return;
+    if (!t.id || !(duration > 1)) return;
     try {
       navigator.mediaSession?.setPositionState?.({ duration, position: Math.min(duration, Math.max(0, position)), playbackRate: 1 });
     } catch {}
@@ -1516,7 +1525,7 @@ function App() {
               time={time} duration={duration} analyser={analyser} controls={controls} seekBar={progress}
               volume={vol} setVolume={V} like={heart(id).props.click} liked={likes.includes(id)}
               position={t.id?played+1:0} total={played+(t.id?1:0)+queue.filter(i=>i!==id&&find(i)).length}
-              expand={expandArtwork}/>
+              seek={seek} next={next} clock={playbackClock} expand={expandArtwork}/>
             </>
           ) : full ? (
             <div className="art-stage">
@@ -1942,7 +1951,6 @@ function App() {
           </button>
           {heart(id)}
         </div>
-        {stereo && <div className="controls">{React.Children.toArray(controls.props.children)[0]}</div>}
         {!stereo && <div className="transport">{controls}{progress}</div>}
         <div className="tools">
           <button className="quality" onClick={() => M("Signal path")}>

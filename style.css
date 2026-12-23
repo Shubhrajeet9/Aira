@@ -1752,18 +1752,11 @@ main:has(.lyrics-view) {
 .voice-tools { display:flex; flex:none; align-items:center; gap:7px; }
 header .search + .voice-tools { margin-left:-12px }
 .streaming header .search + .voice-tools { margin-left:0 }
-header .voice, header .ask-aria {
+header .voice {
   background:#ffffff0d;
   border:1px solid #ffffff12;
   transition:background .16s ease;
 }
-header .ask-aria {
-  height:42px; border-radius:24px; gap:7px; padding:0 14px;
-  font-size:13px; font-weight:750; color:#bceaff;
-  background:#129aff13; border-color:#63deff2e;
-}
-header .ask-aria svg { width:19px; height:19px; color:#5ad6ff; }
-header .ask-aria:hover, header .ask-aria.enabled { background:#129aff2b; border-color:#63deff69 }
 header .voice {
   width: 42px;
   height: 42px;
@@ -1776,13 +1769,11 @@ header .voice:hover { background: #ffffff10; }
 header .voice.active { color: var(--a); background: #ff244524; }
 header .voice svg { width: 21px; height: 21px; }
 @media(max-width:1100px) {
-  header .ask-aria span, header kbd {display:none}
-  header .ask-aria {width:42px; padding:0; justify-content:center}
   header .search {min-width:0; flex:1}
 }
 @media(max-width:740px) {
   header .search + .voice-tools {margin-left:0}
-  header .voice,header .ask-aria {width:35px; height:35px}
+  header .voice {width:35px; height:35px}
   header .voice-tools {gap:4px}
   .app header {gap:7px}
 }
