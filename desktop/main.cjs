@@ -113,6 +113,8 @@ ipcMain.on("aria:open", (event) => {
   mini?.close();
 });
 ipcMain.on("aria:retry", () => main?.loadURL(home));
+const update = require("./update.cjs")((state) => { if (main && !main.isDestroyed()) main.webContents.send("aria:update", state); }, () => app.quit());
+ipcMain.on("aria:update", (event, ask) => { if (ours(event) && ["state", "check", "start"].includes(ask)) update[ask](); });
 // A window without a frame can't be resized by its edges, so the Walkman's
 // corner does it: the pointer's place on the screen sets the size.
 let grip = null;
@@ -132,7 +134,7 @@ ipcMain.on("aria:resize", (event, phase) => {
 const uninstall = async () => { if (await setup.askUninstall()) app.quit(); else if (!main) app.quit(); };
 
 if (!app.requestSingleInstanceLock()) app.quit();
-else if (settingUp) app.whenReady().then(() => { Menu.setApplicationMenu(null); setup.openSetup(); });
+else if (settingUp) app.whenReady().then(() => { Menu.setApplicationMenu(null); setup.openSetup(process.argv.includes("--update")); });
 else {
   // Started again: bring ARIA back, or uninstall it if Windows asked for that.
   app.on("second-instance", (_event, args) => (args.includes("--uninstall") ? uninstall() : showMain()));
@@ -145,5 +147,6 @@ else {
     // Only what ARIA uses.
     session.defaultSession.setPermissionRequestHandler((_web, permission, answer) => answer(["fullscreen", "screen-wake-lock"].includes(permission)));
     openMain();
+    if (app.isPackaged) update.watch();
   });
 }

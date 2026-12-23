@@ -100,3 +100,9 @@
 .windows-install ol {margin:4px 0;padding:16px 18px 16px 36px;display:grid;gap:10px;line-height:1.5;background:#ffffff07;border:1px solid var(--line);border-radius:15px}
 .windows-install button {justify-self:center;padding:8px 14px;color:var(--dim);text-decoration:underline;text-underline-offset:3px}
 .windows-install button:hover {color:inherit}
+
+/* Updates to ARIA for Windows */
+.pref-links button small {margin-left:auto;color:var(--dim)}
+.update-pill span {display:flex;gap:4px}
+.update-pill .later {background:none;font-weight:500}
+.shade~.update-pill {display:none}

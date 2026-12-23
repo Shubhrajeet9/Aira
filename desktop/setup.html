@@ -23,15 +23,18 @@
   const $ = (id) => document.getElementById(id);
   const say = (title, text, error) => { $("title").textContent = title; $("text").textContent = text; $("text").className = error ? "error" : ""; };
   let ready = false;
+  const updating = location.search === "?update"; // from ARIA itself: no questions, then open the new one
   setup.progress((part) => ($("bar").value = part));
   $("go").onclick = async () => {
     if (ready) return setup.open();
-    say("Installing ARIA", "This takes a few seconds."); $("go").hidden = true; $("bar").value = 0; $("bar").hidden = false;
+    say(updating ? "Updating ARIA" : "Installing ARIA", "This takes a few seconds."); $("go").hidden = true; $("bar").value = 0; $("bar").hidden = false;
     const { ok, error } = await setup.install();
     $("bar").hidden = true; $("go").hidden = false;
+    if (ok && updating) return setup.open();
     if (ok) { ready = true; say("ARIA is installed", "Find it in your Start menu or on your Desktop."); $("go").textContent = "Open ARIA"; }
     else { say("ARIA wasn't installed", error, true); $("go").textContent = "Try again"; }
     $("go").focus();
   };
+  if (updating) $("go").click();
 </script>
 </html>

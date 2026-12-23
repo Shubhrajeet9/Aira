@@ -1,7 +1,7 @@
 {
   "name": "aria-desktop",
   "productName": "ARIA",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "ARIA for Windows, with a Walkman that stays on the desktop",
   "author": "Shubhrajeet9",
   "private": true,

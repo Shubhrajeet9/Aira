@@ -5,7 +5,8 @@ const { execFileSync, spawn } = require("child_process");
 const fs = require("original-fs"), os = require("os"), path = require("path");
 const { version } = require("./package.json");
 
-const usual = () => ({
+const root = process.env.ARIA_SETUP_ROOT; // tests keep out of the real places
+const usual = () => root ? { dir: path.join(root, "ARIA"), links: [path.join(root, "ARIA.lnk")], key: "HKCU\\Software\\ARIA-setup-check" } : ({
   dir: path.join(process.env.LOCALAPPDATA, "Programs", "ARIA"),
   links: [path.join(app.getPath("appData"), "Microsoft", "Windows", "Start Menu", "Programs", "ARIA.lnk"), path.join(app.getPath("desktop"), "ARIA.lnk")],
   key: "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\ARIA",
@@ -14,7 +15,7 @@ const running = path.dirname(process.execPath);
 const same = (a, b) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
 const installed = () => same(running, usual().dir);
 
-async function install(progress = () => {}, { dir, links, key } = usual(), from = running) {
+async function install(progress = () => {}, { dir, links, key } = usual(), from = running, tries = 1) {
   const fresh = dir + ".new", old = dir + ".old", exe = path.join(dir, "ARIA.exe");
   for (const left of [fresh, old]) fs.rmSync(left, { recursive: true, force: true });
   const files = fs.readdirSync(from, { recursive: true, withFileTypes: true }).filter((f) => f.isFile())
@@ -28,9 +29,13 @@ async function install(progress = () => {}, { dir, links, key } = usual(), from 
     progress((done += size) / total);
   }
   // Swap the whole folder, so a failed update leaves the ARIA you had.
-  if (fs.existsSync(dir)) {
+  while (fs.existsSync(dir)) {
     try { fs.renameSync(dir, old); }
-    catch { fs.rmSync(fresh, { recursive: true, force: true }); throw new Error("ARIA is open. Close it and its Walkman, then try again."); }
+    catch {
+      if (--tries > 0) { await new Promise((next) => setTimeout(next, 500)); continue; } // an update: ARIA is still closing
+      fs.rmSync(fresh, { recursive: true, force: true });
+      throw new Error("ARIA is open. Close it and its Walkman, then try again.");
+    }
   }
   fs.renameSync(fresh, dir);
   fs.rmSync(old, { recursive: true, force: true });
@@ -77,18 +82,18 @@ async function askUninstall() {
   return true;
 }
 
-function openSetup() {
+function openSetup(updating) {
   const win = new BrowserWindow({ width: 460, height: 480, useContentSize: true, resizable: false, maximizable: false, fullscreenable: false,
     title: "ARIA Setup", icon: path.join(__dirname, "icon.ico"), backgroundColor: "#0b0a0d", autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, "setup-preload.cjs"), contextIsolation: true, sandbox: true, nodeIntegration: false } });
-  win.loadFile(path.join(__dirname, "setup.html"));
+  win.loadFile(path.join(__dirname, "setup.html"), { search: updating ? "update" : "" });
   let busy = false, exe;
   win.on("close", (event) => busy && event.preventDefault()); // finish copying first
   ipcMain.handle("setup:install", async () => {
     if (busy) return {};
     busy = true;
     try {
-      exe = await install((part) => { win.setProgressBar(part); win.webContents.send("setup:progress", part); });
+      exe = await install((part) => { win.setProgressBar(part); win.webContents.send("setup:progress", part); }, usual(), running, updating ? 40 : 1);
       return { ok: true };
     } catch (error) { return { error: error.message }; }
     finally { busy = false; win.setProgressBar(-1); }

@@ -71,6 +71,7 @@ import {
 import { get, set } from "idb-keyval";
 import { installed, onWindows, useInstall } from "./install.js";
 import WindowsInstall from "./WindowsInstall.jsx";
+import { UpdatePill, UpdateRow, useDesktopUpdate } from "./DesktopUpdate.jsx";
 import "@fontsource-variable/manrope";
 import "./style.css";
 import Home, { Library, LookSwitch } from "./Home";
@@ -281,6 +282,7 @@ function hydrate(t) {
 }
 function App() {
   const wallpaper = useWallpaper();
+  const desktopUpdate=useDesktopUpdate();
   const browserInstall=useInstall();
   const install=onWindows() ? ()=>M("Install ARIA") : browserInstall;
   // The YouTube player is hidden unless turned on in Settings. It also appears
@@ -2109,6 +2111,7 @@ function App() {
                   <Import />
                   Install ARIA <ChevronRight/>
                 </button>}
+                {desktopUpdate && <UpdateRow state={desktopUpdate}/>}
                 <button onClick={() => input.current.click()}>
                   <Folder />
                   Import audio files <ChevronRight/>
@@ -2237,6 +2240,7 @@ function App() {
       )}
       {newVersion && <div className="update-pill" role="status">A new version of ARIA is ready
         <button onClick={()=>location.reload()}>Update</button></div>}
+      {desktopUpdate && !newVersion && <UpdatePill state={desktopUpdate}/>}
       {error && <div className="toast" role="status">{error}</div>}
     </div>
   );
