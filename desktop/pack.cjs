@@ -1,4 +1,5 @@
-// Makes dist/ARIA and a shortcut, "Install ARIA", that opens its setup window.
+// Makes dist/ARIA, whose "ARIA Setup" installs ARIA, and dist/ARIA-Windows.zip,
+// the same folder for the website to offer.
 // ARIA.exe installs itself (setup.cjs): Windows' Smart App Control blocked a
 // separate unsigned installer.
 const { execFileSync } = require("child_process"), fs = require("fs"), path = require("path");
@@ -21,7 +22,8 @@ async function brand(exe) {
 execFileSync(process.execPath, [here("node_modules", "electron", "install.js")], { stdio: "inherit" }); // checks the published checksum
 fs.rmSync(out, { recursive: true, force: true });
 fs.cpSync(here("node_modules", "electron", "dist"), out, { recursive: true });
-fs.renameSync(path.join(out, "electron.exe"), path.join(out, "ARIA.exe"));
+const exe = path.join(out, "ARIA Setup.exe");
+fs.renameSync(path.join(out, "electron.exe"), exe);
 fs.rmSync(path.join(out, "resources", "default_app.asar"), { force: true });
 const app = path.join(out, "resources", "app");
 fs.mkdirSync(app, { recursive: true });
@@ -29,7 +31,9 @@ for (const file of ["main.cjs", "preload.cjs", "offline.html", "icon.ico", "setu
 const { name, productName, version, main } = require("./package.json");
 fs.writeFileSync(path.join(app, "package.json"), JSON.stringify({ name, productName, version, main }));
 
-const quote = (s) => "'" + s.replace(/'/g, "''") + "'", link = here("dist", "Install ARIA.lnk");
-execFileSync("powershell", ["-NoProfile", "-Command",
-  `$s=(New-Object -ComObject WScript.Shell).CreateShortcut(${quote(link)});$s.TargetPath=${quote(path.join(out, "ARIA.exe"))};$s.WorkingDirectory=${quote(out)};$s.IconLocation=${quote(path.join(app, "icon.ico"))};$s.Description='Install ARIA';$s.Save()`]);
-brand(path.join(out, "ARIA.exe")).then(() => console.log("Ready: " + link));
+brand(exe).then(() => {
+  const zip = here("dist", "ARIA-Windows.zip");
+  fs.rmSync(zip, { force: true });
+  execFileSync(path.join(process.env.SystemRoot, "System32", "tar.exe"), ["-a", "-cf", zip, "-C", out, ...fs.readdirSync(out)]);
+  console.log(`Ready: ${zip} (${Math.round(fs.statSync(zip).size / 1e6)} MB)`);
+});

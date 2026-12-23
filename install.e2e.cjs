@@ -33,11 +33,27 @@ async function serve() {
     await page.getByRole("button", { name: "Library", exact: true }).click();
     const button = page.getByRole("button", { name: "Install ARIA" });
     await button.waitFor({ timeout: 15000 });
-    if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
     await button.click();
+    const dialog = page.getByRole("dialog", { name: "Install ARIA" }), link = dialog.getByRole("link", { name: "Download for Windows" });
+    assert.match(await link.getAttribute("href"), /releases\/latest\/download\/ARIA-Windows\.zip$/);
+    if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+    await dialog.getByRole("button", { name: "Install the browser version instead" }).click();
     assert.equal(await page.evaluate(() => window.asked), true, "opens the browser's install dialog");
-    await button.waitFor({ state: "detached" });
-    console.log("ok   the browser offers to install ARIA and the button asks it to");
+    await dialog.waitFor({ state: "detached" });
+    console.log("ok   on Windows it offers the Windows program, and the browser version too");
+
+    const mac = await context.newPage();
+    await mac.addInitScript(() => {
+      Object.defineProperty(navigator, "userAgent", { value: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)" });
+      window.addEventListener("beforeinstallprompt", (e) => { e.prompt = () => { window.asked = true; }; });
+    });
+    await mac.goto(origin);
+    await mac.getByRole("button", { name: "Library", exact: true }).click();
+    await mac.getByRole("button", { name: "Install ARIA" }).click({ timeout: 15000 });
+    assert.equal(await mac.evaluate(() => window.asked), true, "elsewhere the button opens the browser's install dialog");
+    assert.equal(await mac.getByRole("dialog", { name: "Install ARIA" }).count(), 0);
+    await mac.close();
+    console.log("ok   elsewhere the browser offers to install ARIA and the button asks it to");
 
     await page.evaluate(() => navigator.serviceWorker.ready);
     server.kill();

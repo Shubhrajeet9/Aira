@@ -19,7 +19,7 @@
 .topcard .monogram {width:120px;aspect-ratio:1;border-radius:10px;flex:none}
 .song-heading {font-size:20px;letter-spacing:-.03em;margin:0;padding-bottom:12px;border-bottom:1px solid var(--line)}
 /* One fixed title and one scrolling body for long dialogs. */
-#root .app .panel:is([data-page="Up next"],[data-page="Settings"]) {
+#root .app .panel:is([data-page="Up next"],[data-page="Settings"],[data-page="Install ARIA"]) {
   display:flex;flex-direction:column;overflow:hidden;padding:0;
   width:min(94vw,570px);max-height:min(88dvh,820px);border-radius:26px;scrollbar-gutter:auto;
   box-shadow:0 28px 100px #0007,inset 0 1px #fff1;
@@ -91,3 +91,12 @@
  .current-track strong {font-size:15px}
  .current-track .lookup {font-size:11px}
 }
+
+/* "Install ARIA" on Windows */
+.windows-install {display:grid;gap:14px}
+.windows-install p {margin:0;color:var(--dim);line-height:1.5}
+.windows-install .primary {display:flex;align-items:center;justify-content:center;gap:10px;padding:14px 20px;border-radius:26px;font-weight:700;text-decoration:none}
+.windows-install small {text-align:center;color:var(--dim);margin-top:-6px}
+.windows-install ol {margin:4px 0;padding:16px 18px 16px 36px;display:grid;gap:10px;line-height:1.5;background:#ffffff07;border:1px solid var(--line);border-radius:15px}
+.windows-install button {justify-self:center;padding:8px 14px;color:var(--dim);text-decoration:underline;text-underline-offset:3px}
+.windows-install button:hover {color:inherit}

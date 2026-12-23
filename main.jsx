@@ -69,7 +69,8 @@ import {
   Smartphone,
 } from "lucide-react";
 import { get, set } from "idb-keyval";
-import { installed, useInstall } from "./install.js";
+import { installed, onWindows, useInstall } from "./install.js";
+import WindowsInstall from "./WindowsInstall.jsx";
 import "@fontsource-variable/manrope";
 import "./style.css";
 import Home, { Library, LookSwitch } from "./Home";
@@ -280,7 +281,8 @@ function hydrate(t) {
 }
 function App() {
   const wallpaper = useWallpaper();
-  const install=useInstall();
+  const browserInstall=useInstall();
+  const install=onWindows() ? ()=>M("Install ARIA") : browserInstall;
   // The YouTube player is hidden unless turned on in Settings. It also appears
   // while a song needs a tap in it to start, which phones can require.
   const [miniVideo,showMini]=state(false);
@@ -2067,6 +2069,8 @@ function App() {
                 {modal==="Save queue" && <p>Includes the current song and upcoming tracks in order.</p>}
                 <button className="primary">Create</button>
               </form>
+            ) : modal === "Install ARIA" ? (
+              <WindowsInstall browser={browserInstall && (()=>{M("");browserInstall()})}/>
             ) : modal === "Signal path" ? (
               <>
                 <p>

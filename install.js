@@ -19,6 +19,9 @@ window.addEventListener("appinstalled", () => tell(null));
 export const installed = () =>
   matchMedia("(display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui)").matches || !!navigator.standalone || !!window.ariaDesktop;
 
+/** In a browser on Windows, where ARIA has its own program to offer. */
+export const onWindows = () => /Windows NT/.test(navigator.userAgent) && !installed();
+
 /** A function that opens the install dialog, or null when there's nothing to install. */
 export function useInstall() {
   const [event, setEvent] = useState(offer);

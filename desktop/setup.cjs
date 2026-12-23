@@ -22,7 +22,7 @@ async function install(progress = () => {}, { dir, links, key } = usual(), from 
   const total = files.reduce((sum, f) => sum + f.size, 0);
   let done = 0;
   for (const { file, size } of files) {
-    const to = path.join(fresh, path.relative(from, file));
+    const to = path.join(fresh, path.relative(from, file).replace(/^ARIA Setup\.exe$/, "ARIA.exe"));
     await fs.promises.mkdir(path.dirname(to), { recursive: true });
     await fs.promises.copyFile(file, to);
     progress((done += size) / total);
