@@ -1,5 +1,6 @@
-// Makes dist/ARIA, a folder that runs ARIA for Windows, and a shortcut to it.
-// There's no installer: Windows' Smart App Control blocked the unsigned one.
+// Makes dist/ARIA and a shortcut, "Install ARIA", that opens its setup window.
+// ARIA.exe installs itself (setup.cjs): Windows' Smart App Control blocked a
+// separate unsigned installer.
 const { execFileSync } = require("child_process"), fs = require("fs"), path = require("path");
 const here = (...p) => path.join(__dirname, ...p), out = here("dist", "ARIA");
 
@@ -24,11 +25,11 @@ fs.renameSync(path.join(out, "electron.exe"), path.join(out, "ARIA.exe"));
 fs.rmSync(path.join(out, "resources", "default_app.asar"), { force: true });
 const app = path.join(out, "resources", "app");
 fs.mkdirSync(app, { recursive: true });
-for (const file of ["main.cjs", "preload.cjs", "offline.html", "icon.ico"]) fs.copyFileSync(here(file), path.join(app, file));
+for (const file of ["main.cjs", "preload.cjs", "offline.html", "icon.ico", "setup.cjs", "setup-preload.cjs", "setup.html"]) fs.copyFileSync(here(file), path.join(app, file));
 const { name, productName, version, main } = require("./package.json");
 fs.writeFileSync(path.join(app, "package.json"), JSON.stringify({ name, productName, version, main }));
 
-const quote = (s) => "'" + s.replace(/'/g, "''") + "'", link = here("dist", "ARIA for Windows.lnk");
+const quote = (s) => "'" + s.replace(/'/g, "''") + "'", link = here("dist", "Install ARIA.lnk");
 execFileSync("powershell", ["-NoProfile", "-Command",
-  `$s=(New-Object -ComObject WScript.Shell).CreateShortcut(${quote(link)});$s.TargetPath=${quote(path.join(out, "ARIA.exe"))};$s.WorkingDirectory=${quote(out)};$s.IconLocation=${quote(path.join(app, "icon.ico"))};$s.Description='ARIA for Windows';$s.Save()`]);
+  `$s=(New-Object -ComObject WScript.Shell).CreateShortcut(${quote(link)});$s.TargetPath=${quote(path.join(out, "ARIA.exe"))};$s.WorkingDirectory=${quote(out)};$s.IconLocation=${quote(path.join(app, "icon.ico"))};$s.Description='Install ARIA';$s.Save()`]);
 brand(path.join(out, "ARIA.exe")).then(() => console.log("Ready: " + link));

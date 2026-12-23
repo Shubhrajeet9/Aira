@@ -2,6 +2,7 @@
 // a bare window (no title bar) that stays on the desktop when ARIA is closed.
 const { app, BrowserWindow, Menu, ipcMain, screen, session, shell } = require("electron");
 const fs = require("fs"), path = require("path");
+const setup = require("./setup.cjs");
 
 const home = process.env.ARIA_URL || "https://aira-three-wheat.vercel.app";
 const origin = new URL(home).origin;
@@ -10,6 +11,8 @@ const smallest = { width: 260, height: 170 };
 let main, mini, quitting = false;
 
 if (process.env.ARIA_DATA) app.setPath("userData", process.env.ARIA_DATA); // tests keep out of your library
+const settingUp = app.isPackaged && !setup.installed();
+if (settingUp) app.setPath("userData", path.join(app.getPath("temp"), "aria-setup")); // apart from an ARIA that's open
 app.setAppUserModelId("com.aria.desktop");
 app.commandLine.appendSwitch("autoplay-policy", "no-user-gesture-required"); // the next song starts by itself
 
@@ -126,14 +129,19 @@ ipcMain.on("aria:resize", (event, phase) => {
   }
 });
 
+const uninstall = async () => { if (await setup.askUninstall()) app.quit(); else if (!main) app.quit(); };
+
 if (!app.requestSingleInstanceLock()) app.quit();
+else if (settingUp) app.whenReady().then(() => { Menu.setApplicationMenu(null); setup.openSetup(); });
 else {
-  app.on("second-instance", showMain); // started again: bring ARIA back
+  // Started again: bring ARIA back, or uninstall it if Windows asked for that.
+  app.on("second-instance", (_event, args) => (args.includes("--uninstall") ? uninstall() : showMain()));
   app.on("before-quit", () => (quitting = true));
   app.on("window-all-closed", () => app.quit());
   app.whenReady().then(() => {
     try { places = JSON.parse(fs.readFileSync(placesFile(), "utf8")); } catch {}
     Menu.setApplicationMenu(null);
+    if (process.argv.includes("--uninstall")) return uninstall();
     // Only what ARIA uses.
     session.defaultSession.setPermissionRequestHandler((_web, permission, answer) => answer(["fullscreen", "screen-wake-lock"].includes(permission)));
     openMain();
