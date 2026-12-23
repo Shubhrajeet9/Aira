@@ -284,7 +284,7 @@ function App() {
   const wallpaper = useWallpaper();
   const desktopUpdate=useDesktopUpdate();
   const browserInstall=useInstall();
-  const install=onWindows() ? ()=>M("Install ARIA") : browserInstall;
+  const install=onWindows() ? ()=>M("Settings") : browserInstall;
   // The YouTube player is hidden unless turned on in Settings. It also appears
   // while a song needs a tap in it to start, which phones can require.
   const [miniVideo,showMini]=state(false);
@@ -2071,8 +2071,6 @@ function App() {
                 {modal==="Save queue" && <p>Includes the current song and upcoming tracks in order.</p>}
                 <button className="primary">Create</button>
               </form>
-            ) : modal === "Install ARIA" ? (
-              <WindowsInstall browser={browserInstall && (()=>{M("");browserInstall()})}/>
             ) : modal === "Signal path" ? (
               <>
                 <p>
@@ -2096,6 +2094,7 @@ function App() {
               </>
             ) : modal === "Settings" ? (
               <div className="sheet-scroll preferences">
+                {onWindows() && <WindowsInstall browser={browserInstall && (()=>{M("");browserInstall()})}/>}
                 <Background {...wallpaper}/>
                 {!desktop && <VoiceSettings config={voiceConfig} change={changeVoice} />}
                 <h3>Library &amp; playback</h3>
@@ -2107,7 +2106,7 @@ function App() {
                   <p>On this device only. It still appears when a song needs a tap to start.</p>
                 </section>
                 <div className="pref-links">
-                {install && <button onClick={install}>
+                {!onWindows() && install && <button onClick={install}>
                   <Import />
                   Install ARIA <ChevronRight/>
                 </button>}

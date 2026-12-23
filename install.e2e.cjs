@@ -34,8 +34,8 @@ async function serve() {
     const button = page.getByRole("button", { name: "Install ARIA" });
     await button.waitFor({ timeout: 15000 });
     await button.click();
-    const dialog = page.getByRole("dialog", { name: "Install ARIA" }), link = dialog.getByRole("link", { name: "Download for Windows" });
-    assert.match(await link.getAttribute("href"), /releases\/latest\/download\/ARIA-Windows\.zip$/);
+    const dialog = page.getByRole("dialog", { name: "Settings" }), link = dialog.getByRole("link", { name: "Download" });
+    assert.match(await link.getAttribute("href"), /releases\/latest\/download\/ARIA-Setup\.exe$/);
     if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
     await dialog.getByRole("button", { name: "Install the browser version instead" }).click();
     assert.equal(await page.evaluate(() => window.asked), true, "opens the browser's install dialog");
@@ -51,7 +51,8 @@ async function serve() {
     await mac.getByRole("button", { name: "Library", exact: true }).click();
     await mac.getByRole("button", { name: "Install ARIA" }).click({ timeout: 15000 });
     assert.equal(await mac.evaluate(() => window.asked), true, "elsewhere the button opens the browser's install dialog");
-    assert.equal(await mac.getByRole("dialog", { name: "Install ARIA" }).count(), 0);
+    await mac.getByRole("button", { name: "Settings", exact: true }).click();
+    assert.equal(await mac.getByRole("link", { name: "Download" }).count(), 0, "no Windows download elsewhere");
     await mac.close();
     console.log("ok   elsewhere the browser offers to install ARIA and the button asks it to");
 

@@ -1,7 +1,6 @@
-// Makes dist/ARIA, whose "ARIA Setup" installs ARIA, and dist/ARIA-Windows.zip,
-// the same folder for the website to offer.
-// ARIA.exe installs itself (setup.cjs): Windows' Smart App Control blocked a
-// separate unsigned installer.
+// Makes dist/ARIA, whose "ARIA Setup" installs ARIA (setup.cjs), and from it
+// ARIA-Windows.zip, which ARIA's own updates use (update.cjs), and
+// ARIA-Setup.exe, the same in one file (setup.cs), which the website offers.
 const { execFileSync } = require("child_process"), fs = require("fs"), path = require("path");
 const here = (...p) => path.join(__dirname, ...p), out = here("dist", "ARIA");
 
@@ -35,5 +34,9 @@ brand(exe).then(() => {
   const zip = here("dist", "ARIA-Windows.zip");
   fs.rmSync(zip, { force: true });
   execFileSync(path.join(process.env.SystemRoot, "System32", "tar.exe"), ["-a", "-cf", zip, "-C", out, ...fs.readdirSync(out)]);
-  console.log(`Ready: ${zip} (${Math.round(fs.statSync(zip).size / 1e6)} MB)`);
+  // The C# compiler that comes with Windows.
+  const single = here("dist", "ARIA-Setup.exe");
+  execFileSync(path.join(process.env.SystemRoot, "Microsoft.NET", "Framework64", "v4.0.30319", "csc.exe"), ["/nologo", "/target:winexe", "/platform:x64", "/optimize",
+    "/win32icon:" + here("icon.ico"), `/resource:${zip},ARIA-Windows.zip`, "/r:System.IO.Compression.dll", "/r:System.IO.Compression.FileSystem.dll", "/out:" + single, here("setup.cs")], { stdio: "inherit" });
+  console.log(`Ready: ${single} (${Math.round(fs.statSync(single).size / 1e6)} MB)`);
 });
