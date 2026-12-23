@@ -69,14 +69,26 @@ export class Engine {
   get src(){return this.video ? "embed:"+this.video : this.audio.getAttribute("src") || ""}
   set src(value){
     this.onbuffering?.(false);
-    this.destroyVideo();
+    const video=/^embed:([\w-]{11})$/.exec(value)?.[1];
+    // Chrome won't start a new player while ARIA is minimized, so the next song
+    // goes into the player that's already there.
+    if(video && this.ready)this.reuse();
+    else this.destroyVideo();
     this.audio.pause();
-    this.video=/^embed:([\w-]{11})$/.exec(value)?.[1];
+    this.video=video;
     this.offset=0;
     if(!value)this.wanted=false;
     if(!this.video)this.controls(false);
     if(value && !this.video && !value.startsWith("yt:"))this.audio.src=value;
     else {this.audio.removeAttribute("src");this.audio.load()}
+  }
+  reuse(){
+    clearTimeout(this.startTimer);
+    this.queued=true;   // load the new song on play()
+    this.fresh=false;   // the player still reports the old song's time and length
+    this.settling=true; // and may still report that it ended
+    this.active=false;
+    this.place=0;this.lost=false;
   }
   destroyVideo(){
     clearInterval(this.timer);
@@ -86,13 +98,21 @@ export class Engine {
     this.frame?.destroy?.();
     this.frame=null;
     this.video=null;
-    this.active=false;
+    this.active=this.ready=this.queued=this.fresh=this.settling=false;
     this.place=0;this.lost=false;
     this.host?.replaceChildren();
   }
   async play(){
     this.wanted=this.used=true;
     if(!this.video)return this.audio.play();
+    if(this.queued){
+      this.queued=false;
+      this.onbuffering?.(true);
+      this.frame.loadVideoById({videoId:this.video,startSeconds:this.offset});
+      this.watch(this.frame);
+      this.expectStart();
+      return;
+    }
     if(this.frame?.playVideo){this.frame.playVideo();this.expectStart();return}
     const token=this.token,video=this.video;
     this.onbuffering?.(true);
@@ -118,18 +138,20 @@ export class Engine {
         onReady:({target})=>{
           if(token!==this.token)return;
           clearTimeout(this.loadTimer);
+          this.ready=true;
           target.setVolume(this.volume*100);
           if(this.offset)target.seekTo(this.offset,true);
           target.playVideo();
           this.expectStart();
-          this.timer=setInterval(()=>{
-            if(token!==this.token||!this.active)return;
-            this.place=target.getCurrentTime?.()||this.place;
-            this.ontimeupdate?.();
-          },400);
+          this.watch(target);
         },
         onStateChange:({data})=>{
-          if(token!==this.token)return;
+          if(token!==this.token||this.queued)return;
+          if(this.settling){
+            if(data===0||data===2)return; // about the previous song
+            this.settling=false;
+          }
+          if(data===1)this.fresh=true;
           this.onbuffering?.(data===3);
           // On phones YouTube's player shuts down when ARIA leaves the screen and
           // forgets where it was. Remember for it, and go back there on return.
@@ -151,6 +173,14 @@ export class Engine {
         onError:({data})=>fail([101,150].includes(data)?"The owner has disabled embedding. Choose another version.":"YouTube playback unavailable ("+data+"). Try another version.")
       }});
   }
+  watch(frame){
+    clearInterval(this.timer);
+    this.timer=setInterval(()=>{
+      if(frame!==this.frame||!this.active)return;
+      this.place=frame.getCurrentTime?.()||this.place;
+      this.ontimeupdate?.();
+    },400);
+  }
   // Phones may refuse to start sound without a tap inside YouTube's player.
   // Some report it (onAutoplayBlocked); others just never start.
   expectStart(){
@@ -164,8 +194,8 @@ export class Engine {
     clearTimeout(this.startTimer);
     this.onbuffering?.(false);
     if(this.quiet){ // carrying on after a restart was refused: wait at the same place
-      const place=this.currentTime;
-      this.src=this.src;this.offset=place;
+      const place=this.currentTime,src=this.src;
+      this.src="";this.src=src;this.offset=place;
       this.wanted=this.quiet=false;
       return;
     }
@@ -173,12 +203,12 @@ export class Engine {
   }
   pause(){this.wanted=false;clearTimeout(this.startTimer);if(this.video)this.frame?.pauseVideo?.();else this.audio.pause()}
   get paused(){return this.video?!this.active:this.audio.paused}
-  get currentTime(){return this.video?(this.lost?this.place:this.frame?.getCurrentTime?.()||this.offset):this.audio.currentTime}
+  get currentTime(){return this.video?(this.lost?this.place:this.fresh&&this.frame.getCurrentTime()||this.offset):this.audio.currentTime}
   set currentTime(value){
-    if(this.video){this.offset=this.place=value;this.frame?.seekTo?.(value,true);this.ontimeupdate?.()}
+    if(this.video){this.offset=this.place=value;if(!this.queued)this.frame?.seekTo?.(value,true);this.ontimeupdate?.()}
     else this.audio.currentTime=value;
   }
-  get duration(){return this.video?this.frame?.getDuration?.():this.audio.duration}
+  get duration(){return this.video?(this.fresh?this.frame.getDuration():NaN):this.audio.duration}
   get volume(){return this.audio.volume}
   set volume(value){this.audio.volume=value;this.frame?.setVolume?.(value*100)}
 }

@@ -20,13 +20,17 @@ function fakes() {
   session.setActionHandler = (name, fn) => { window.media[name] = fn; set(name, fn); };
   session.setPositionState = (p) => { window.media.position = p; position(p); };
   window.YT = { Player: class {
-    constructor(node, o) { window.yt = this; this.o = o; this.at = 0; this.s = -1; node.replaceWith(document.createElement("i")); setTimeout(() => o.events.onReady({ target: this }), 30); }
+    constructor(node, o) { window.yt = this; window.made = (window.made || 0) + 1; this.length = 200; this.o = o; this.at = 0; this.s = -1; node.replaceWith(document.createElement("i")); setTimeout(() => o.events.onReady({ target: this }), 30); }
     state(s) { if (this.s === s) return; this.s = s; this.o.events.onStateChange({ data: s }); }
-    shut() { clearInterval(this.t); this.at = 0; this.state(2); } // what YouTube does on phones off screen
-    playVideo() { if (window.away) return this.state(3); if (localStorage.refuse) return this.o.events.onAutoplayBlocked(); clearInterval(this.t); this.t = setInterval(() => (this.at += 0.1), 100); this.state(1); }
+    shut() { clearInterval(this.t); this.at = 0; this.began = false; this.state(2); } // what YouTube does on phones off screen
+    playVideo() { if (window.away && !this.began) return this.state(3); // Chrome holds back a new player off screen
+       if (localStorage.refuse) return this.o.events.onAutoplayBlocked(); clearInterval(this.t); this.began = true; this.t = setInterval(() => (this.at += 0.1), 100); this.state(1); }
+    // Reports the old song's end late, and its time and length until the new one plays.
+    loadVideoById({ videoId, startSeconds = 0 }) { clearInterval(this.t); this.o.events.onStateChange({ data: 0 }); setTimeout(() => { this.state(-1); this.video = videoId; this.at = startSeconds; this.length = 150; this.playVideo(); }, 60); }
+    end() { clearInterval(this.t); this.at = this.length; this.state(0); }
     pauseVideo() { clearInterval(this.t); this.state(2); }
     destroy() { clearInterval(this.t); }
-    seekTo(n) { this.at = n; } getCurrentTime() { return this.at; } getDuration() { return 200; } getPlayerState() { return this.s; } setVolume() {}
+    seekTo(n) { this.at = n; } getCurrentTime() { return this.at; } getDuration() { return this.length; } getPlayerState() { return this.s; } setVolume() {}
   } };
 }
 const now = (page) => page.evaluate(() => ({ song: document.querySelector("footer .track strong, footer .track span").innerText.split("\n")[0], playing: !!document.querySelector("footer [title=Pause]"), at: Number(document.querySelector("[aria-label=Seek]").value) }));
@@ -47,6 +51,7 @@ async function open(browser, storage = {}) {
   return { page, context, errors };
 }
 const settle = (page) => page.waitForTimeout(900);
+const reopen = async (page) => { await page.reload(); await page.waitForFunction(() => Number(document.querySelector("[aria-label=Seek]")?.value) >= 90); await settle(page); };
 const tests = {
   async "closed while playing, opened again as the app: carries on"(b) {
     const { page, errors } = await open(b, { installed: 1 }), { song } = await now(page);
@@ -59,7 +64,7 @@ const tests = {
   async "closed while paused: waits at the same place, Play continues"(b) {
     const { page } = await open(b, { installed: 1 });
     await page.locator("footer [title=Pause]").click();
-    await page.reload(); await settle(page);
+    await reopen(page);
     let s = await now(page);
     assert.ok(!s.playing && s.at >= 90 && s.at < 95, JSON.stringify(s));
     await page.locator("footer [title=Play]").click();
@@ -69,14 +74,14 @@ const tests = {
   },
   async "in a browser tab: keeps the place, starts only when asked"(b) {
     const { page } = await open(b);
-    await page.reload(); await settle(page);
+    await reopen(page);
     const s = await now(page);
     assert.ok(!s.playing && s.at >= 90 && s.at < 95, JSON.stringify(s));
   },
   async "the phone refuses to start by itself: no pop-up, Play continues"(b) {
     const { page } = await open(b, { installed: 1 });
     await page.evaluate(() => (localStorage.refuse = 1));
-    await page.reload(); await settle(page);
+    await reopen(page);
     let s = await now(page);
     assert.ok(!s.playing && s.at >= 90 && s.at < 95, JSON.stringify(s));
     assert.equal(await page.locator(".video-mini, .toast").count(), 0);
@@ -99,6 +104,18 @@ const tests = {
       s = await now(page);
       assert.ok(s.playing && s.at >= 90 && s.at < 100, JSON.stringify(s));
     }
+  },
+  async "a song ends off screen: the next ones play without coming back"(b) {
+    const { page, errors } = await open(b), heard = [(await now(page)).song];
+    await page.evaluate(() => leave(true));
+    for (let i = 0; i < 2; i++) {
+      await page.evaluate(() => yt.end()); await settle(page);
+      const s = await now(page);
+      assert.ok(s.playing && s.at < 5 && !heard.includes(s.song), JSON.stringify([heard, s]));
+      heard.push(s.song);
+    }
+    assert.equal(await page.evaluate(() => made), 1, "same player all along");
+    assert.deepEqual(errors, []);
   },
   async "paused by you off screen: stays paused when back"(b) {
     const { page } = await open(b);
