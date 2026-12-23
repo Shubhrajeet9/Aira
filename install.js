@@ -17,7 +17,7 @@ window.addEventListener("appinstalled", () => tell(null));
 
 /** True in the installed app (it fills the screen on phones), false in a browser tab. */
 export const installed = () =>
-  matchMedia("(display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui)").matches || !!navigator.standalone;
+  matchMedia("(display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui)").matches || !!navigator.standalone || !!window.ariaDesktop;
 
 /** A function that opens the install dialog, or null when there's nothing to install. */
 export function useInstall() {

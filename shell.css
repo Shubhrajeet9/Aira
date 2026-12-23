@@ -188,3 +188,7 @@
  .artwork-only .video-mini {position:fixed;top:16px;left:24px;right:auto;margin:0;width:300px}
  .artwork-only .video-mini~main .art-stage {--panel:0px;padding-top:16px}
 }
+
+/* ARIA for Windows has no microphone button. */
+.app header:not(:has(.voice-tools)) .search {right:calc(var(--pad) + 52px)}
+@media(max-width:740px) {.app header:not(:has(.voice-tools)) .search {right:calc(var(--pad) + 46px)}}

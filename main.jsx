@@ -24,7 +24,7 @@ import QueueList from "./QueueList";
 import { useUpdate } from "./update";
 import { CoverDeck } from "./components/ui/cover-deck";
 import Tactile from "./Tactile";
-import MiniWalkman, { canFloat, openMini } from "./MiniWalkman";
+import MiniWalkman, { canFloat, desktop, miniOpen, openMini } from "./MiniWalkman";
 import React, { useState as state, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -288,7 +288,7 @@ function App() {
   const [hidePlayer,setHidePlayer]=saved("hidePlayer",true);
   const [tapNeeded,askTap]=state(false);
   const playerCard=tapNeeded || (miniVideo && !hidePlayer);
-  const newVersion=useUpdate(()=>!player.used && !window.documentPictureInPicture?.window && !document.querySelector(".search input")?.value);
+  const newVersion=useUpdate(()=>!player.used && !miniOpen() && !document.querySelector(".search input")?.value);
   const [videoOpen,showVideo]=state(false);
   const [videoError,videoNotice]=state("");
   const videoHost=useRef(null);
@@ -1362,13 +1362,15 @@ function App() {
     }
     if (player.video && !player.frame) E("Opening the mini Walkman…");
     try {
-      await player.warm();
+      if (!desktop) await player.warm(); // the Windows program may start songs at any time
       setMini(await openMini());
       E("");
     } catch {
       E("Your browser couldn't open the mini Walkman.");
     }
   }
+  // ARIA for Windows calls this when its window is closed.
+  window.openMiniWalkman = () => (miniOpen() ? undefined : floatWalkman());
   const lyricPane = (
             <Lyrics
               track={t}
@@ -1474,7 +1476,8 @@ function App() {
               <kbd>Ctrl K</kbd>
             )}
           </label>
-          <VoiceAssistant
+          {/* Speech recognition only works in the browser. */}
+          {!desktop && <VoiceAssistant
             config={voiceConfig}
             change={changeVoice}
             search={showResults}
@@ -1482,7 +1485,7 @@ function App() {
             duck={duck}
             command={voice}
             notify={E}
-          />
+          />}
           <button className="settings" title="Settings" aria-label="Settings" onClick={() => M("Settings")}>
             <Settings2 />
           </button>
@@ -2023,7 +2026,7 @@ function App() {
         </div>
       </footer>}
       {mini && <MiniWalkman mini={mini} closed={()=>setMini(null)} toggle={toggle} skip={n=>seek(player.currentTime+n)}>
-        {walkmanDeck(()=>{window.focus();mini.close()})}
+        {walkmanDeck(()=>{if(desktop)desktop.open();else{window.focus();mini.close()}})}
       </MiniWalkman>}
       {modal && (
         <div className="shade" onClick={() => M("")}>
@@ -2088,7 +2091,7 @@ function App() {
             ) : modal === "Settings" ? (
               <div className="sheet-scroll preferences">
                 <Background {...wallpaper}/>
-                <VoiceSettings config={voiceConfig} change={changeVoice} />
+                {!desktop && <VoiceSettings config={voiceConfig} change={changeVoice} />}
                 <h3>Library &amp; playback</h3>
                 <section className="aria-settings">
                   <label className="aria-toggle">

@@ -1,0 +1,141 @@
+// ARIA for Windows: the ARIA site in its own program, plus the mini Walkman as
+// a bare window (no title bar) that stays on the desktop when ARIA is closed.
+const { app, BrowserWindow, Menu, ipcMain, screen, session, shell } = require("electron");
+const fs = require("fs"), path = require("path");
+
+const home = process.env.ARIA_URL || "https://aira-three-wheat.vercel.app";
+const origin = new URL(home).origin;
+const preload = path.join(__dirname, "preload.cjs");
+const smallest = { width: 260, height: 170 };
+let main, mini, quitting = false;
+
+if (process.env.ARIA_DATA) app.setPath("userData", process.env.ARIA_DATA); // tests keep out of your library
+app.setAppUserModelId("com.aria.desktop");
+app.commandLine.appendSwitch("autoplay-policy", "no-user-gesture-required"); // the next song starts by itself
+
+// Where the windows were last time.
+const placesFile = () => path.join(app.getPath("userData"), "windows.json");
+let places = {};
+function place(name, usual) {
+  const was = places[name];
+  const seen = was && screen.getAllDisplays().some(({ workArea: a }) =>
+    was.x < a.x + a.width - 60 && was.x + was.width > a.x + 60 && was.y >= a.y - 10 && was.y < a.y + a.height - 60);
+  return seen ? was : usual;
+}
+function keepPlace(win, name) {
+  let timer;
+  const save = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (win.isDestroyed() || win.isMinimized() || win.isMaximized() || win.isFullScreen()) return;
+      places[name] = win.getBounds();
+      fs.writeFile(placesFile(), JSON.stringify(places), () => {});
+    }, 400);
+  };
+  win.on("move", save);
+  win.on("resize", save);
+}
+
+function showMain() {
+  if (!main || main.isDestroyed()) return openMain();
+  if (main.isMinimized()) main.restore();
+  main.show();
+  main.focus();
+}
+
+function openMain() {
+  main = new BrowserWindow({
+    ...place("main", { width: 1280, height: 820 }), minWidth: 380, minHeight: 520,
+    title: "ARIA", icon: path.join(__dirname, "icon.ico"), backgroundColor: "#0b0a0d", autoHideMenuBar: true,
+    // Music and the Walkman keep running while this window is hidden.
+    webPreferences: { preload, backgroundThrottling: false, contextIsolation: true, sandbox: true, nodeIntegration: false },
+  });
+  keepPlace(main, "main");
+  main.loadURL(home);
+
+  main.webContents.setWindowOpenHandler(({ url, frameName }) => {
+    if (frameName === "aria-mini" && url === "about:blank") {
+      const { workArea: a } = screen.getPrimaryDisplay(), width = 460, height = 300;
+      return { action: "allow", overrideBrowserWindowOptions: {
+        ...place("mini", { x: a.x + a.width - width - 20, y: a.y + a.height - height - 20, width, height }),
+        minWidth: smallest.width, minHeight: smallest.height,
+        title: "ARIA Walkman", icon: path.join(__dirname, "icon.ico"),
+        frame: false, transparent: true, backgroundColor: "#00000000", hasShadow: false,
+        alwaysOnTop: true, resizable: false, maximizable: false, fullscreenable: false, minimizable: true,
+        webPreferences: { preload, backgroundThrottling: false, contextIsolation: true, sandbox: true, nodeIntegration: false },
+      } };
+    }
+    if (/^https?:/.test(url)) shell.openExternal(url);
+    return { action: "deny" };
+  });
+  main.webContents.on("did-create-window", (win) => {
+    mini = win;
+    win.setAlwaysOnTop(true, "floating");
+    keepPlace(win, "mini");
+    win.on("closed", () => {
+      mini = null;
+      // Nothing left on the desktop: stop, rather than play on with no controls.
+      if (!quitting && main && !main.isDestroyed() && !main.isVisible()) app.quit();
+    });
+  });
+  // Other sites open in the browser, never in ARIA's window.
+  main.webContents.on("will-navigate", (event, url) => {
+    if (new URL(url).origin === origin) return;
+    event.preventDefault();
+    if (/^https?:/.test(url)) shell.openExternal(url);
+  });
+  // The Walkman is drawn by ARIA's page, so it can't outlive a reload.
+  main.webContents.on("did-start-navigation", (details) => {
+    if (details.isMainFrame && !details.isSameDocument) mini?.close();
+  });
+  main.webContents.on("did-fail-load", (_e, code, _text, url, top) => {
+    if (top && code !== -3) main.loadFile(path.join(__dirname, "offline.html"));
+  });
+
+  for (const end of ["query-session-end", "session-end"]) main.on(end, () => (quitting = true)); // Windows is shutting down
+  // Closing ARIA leaves the Walkman on the desktop, playing.
+  main.on("close", async (event) => {
+    if (quitting) return;
+    event.preventDefault();
+    if (!mini) await main.webContents.executeJavaScript("window.openMiniWalkman?.()", true).catch(() => {});
+    if (mini) main.hide();
+    else app.quit(); // no Walkman to leave behind: offline, or still loading
+  });
+}
+
+const ours = (event) => event.senderFrame && (event.senderFrame.url === "about:blank" || new URL(event.senderFrame.url).origin === origin);
+ipcMain.on("aria:open", (event) => {
+  if (!ours(event)) return;
+  showMain(); // first, or closing the Walkman would end the program
+  mini?.close();
+});
+ipcMain.on("aria:retry", () => main?.loadURL(home));
+// A window without a frame can't be resized by its edges, so the Walkman's
+// corner does it: the pointer's place on the screen sets the size.
+let grip = null;
+ipcMain.on("aria:resize", (event, phase) => {
+  if (!mini || !ours(event)) return;
+  const at = screen.getCursorScreenPoint();
+  if (phase === "start") grip = { at, was: mini.getBounds() };
+  else if (phase === "end") grip = null;
+  else if (grip) {
+    const { was } = grip, area = screen.getDisplayMatching(was).workArea;
+    mini.setBounds({ x: was.x, y: was.y,
+      width: Math.max(smallest.width, Math.min(area.width, was.width + at.x - grip.at.x)),
+      height: Math.max(smallest.height, Math.min(area.height, was.height + at.y - grip.at.y)) });
+  }
+});
+
+if (!app.requestSingleInstanceLock()) app.quit();
+else {
+  app.on("second-instance", showMain); // started again: bring ARIA back
+  app.on("before-quit", () => (quitting = true));
+  app.on("window-all-closed", () => app.quit());
+  app.whenReady().then(() => {
+    try { places = JSON.parse(fs.readFileSync(placesFile(), "utf8")); } catch {}
+    Menu.setApplicationMenu(null);
+    // Only what ARIA uses.
+    session.defaultSession.setPermissionRequestHandler((_web, permission, answer) => answer(["fullscreen", "screen-wake-lock"].includes(permission)));
+    openMain();
+  });
+}
