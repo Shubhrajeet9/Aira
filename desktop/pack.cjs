@@ -1,0 +1,21 @@
+// Makes dist/ARIA, a folder that runs ARIA for Windows, and a shortcut to it.
+// It uses Electron's own program unchanged. A program with ARIA's name and icon
+// built in would be new and unsigned, and Windows' Smart App Control blocks those.
+const { execFileSync } = require("child_process"), fs = require("fs"), path = require("path");
+const here = (...p) => path.join(__dirname, ...p), out = here("dist", "ARIA");
+
+execFileSync(process.execPath, [here("node_modules", "electron", "install.js")], { stdio: "inherit" }); // checks the published checksum
+fs.rmSync(out, { recursive: true, force: true });
+fs.cpSync(here("node_modules", "electron", "dist"), out, { recursive: true });
+fs.renameSync(path.join(out, "electron.exe"), path.join(out, "ARIA.exe"));
+fs.rmSync(path.join(out, "resources", "default_app.asar"), { force: true });
+const app = path.join(out, "resources", "app");
+fs.mkdirSync(app, { recursive: true });
+for (const file of ["main.cjs", "preload.cjs", "offline.html", "icon.ico"]) fs.copyFileSync(here(file), path.join(app, file));
+const { name, productName, version, main } = require("./package.json");
+fs.writeFileSync(path.join(app, "package.json"), JSON.stringify({ name, productName, version, main }));
+
+const quote = (s) => "'" + s.replace(/'/g, "''") + "'", link = here("dist", "ARIA for Windows.lnk");
+execFileSync("powershell", ["-NoProfile", "-Command",
+  `$s=(New-Object -ComObject WScript.Shell).CreateShortcut(${quote(link)});$s.TargetPath=${quote(path.join(out, "ARIA.exe"))};$s.WorkingDirectory=${quote(out)};$s.IconLocation=${quote(path.join(app, "icon.ico"))};$s.Description='ARIA for Windows';$s.Save()`]);
+console.log("Ready: " + link);

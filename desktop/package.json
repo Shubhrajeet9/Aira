@@ -8,42 +8,9 @@
   "main": "main.cjs",
   "scripts": {
     "start": "electron .",
-    "build": "electron-builder --win --publish never"
+    "build": "node pack.cjs"
   },
   "devDependencies": {
-    "electron": "^45.8.2",
-    "electron-builder": "^26.18.0"
-  },
-  "build": {
-    "appId": "com.aria.desktop",
-    "productName": "ARIA",
-    "files": [
-      "main.cjs",
-      "preload.cjs",
-      "offline.html",
-      "icon.ico"
-    ],
-    "directories": {
-      "output": "dist"
-    },
-    "win": {
-      "target": [
-        {
-          "target": "nsis",
-          "arch": [
-            "x64"
-          ]
-        }
-      ],
-      "icon": "icon.ico"
-    },
-    "nsis": {
-      "artifactName": "ARIA-Setup.exe",
-      "oneClick": true,
-      "perMachine": false,
-      "createDesktopShortcut": true,
-      "createStartMenuShortcut": true,
-      "shortcutName": "ARIA"
-    }
+    "electron": "^45.8.2"
   }
 }
