@@ -48,8 +48,10 @@ function showMain() {
 
 function openMain() {
   main = new BrowserWindow({
-    ...place("main", { width: 1280, height: 820 }), minWidth: 380, minHeight: 520,
+    ...place("main", { width: 1280, height: 820 }), minWidth: 380, minHeight: 540,
     title: "ARIA", icon: path.join(__dirname, "icon.ico"), backgroundColor: "#0b0a0d", autoHideMenuBar: true,
+    // No title bar: the page runs to the top, with Windows' own buttons over it.
+    titleBarStyle: "hidden", titleBarOverlay: { color: "#00000000", symbolColor: "#ffffff", height: 64 },
     // Music and the Walkman keep running while this window is hidden.
     webPreferences: { preload, backgroundThrottling: false, contextIsolation: true, sandbox: true, nodeIntegration: false },
   });

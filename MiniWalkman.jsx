@@ -7,6 +7,7 @@ import {Maximize2,X} from "lucide-react";
 // it needs a click to open, and it closes when ARIA is closed.
 // ARIA for Windows (desktop/) opens a bare window instead, which outlives ARIA's.
 export const desktop=window.ariaDesktop;
+if(desktop?.bar)document.documentElement.classList.add("desktop-bar"); // shell.css
 export const canFloat=!!desktop||"documentPictureInPicture" in window;
 let current=null;
 export const miniOpen=()=>!!current && !current.closed;

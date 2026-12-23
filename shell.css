@@ -192,3 +192,23 @@
 /* ARIA for Windows has no microphone button. */
 .app header:not(:has(.voice-tools)) .search {right:calc(var(--pad) + 52px)}
 @media(max-width:740px) {.app header:not(:has(.voice-tools)) .search {right:calc(var(--pad) + 46px)}}
+
+/* ARIA for Windows has no title bar: this menu is one. Windows draws its own
+   buttons over the top right corner, --controls wide. Hold it to move the window. */
+.desktop-bar .app {--controls:calc(100vw - env(titlebar-area-x,0px) - env(titlebar-area-width,100vw))}
+:is(.desktop-bar:fullscreen,.desktop-bar:has(:fullscreen)) .app {--controls:0px}
+.desktop-bar .app header {--edge:max(var(--pad),calc(var(--controls) + 14px));height:64px;-webkit-app-region:drag}
+.desktop-bar .app header>:is(.settings,.search) {top:11px}
+.desktop-bar .app header>.settings {right:var(--edge)}
+.desktop-bar .app header>.search {right:calc(var(--edge) + 50px)}
+.desktop-bar .app header>.search:is(:focus-within,.open) {width:min(340px,calc(50vw - var(--edge) - 300px))}
+.desktop-bar .full-top {padding-right:var(--controls);-webkit-app-region:drag}
+.desktop-bar .shade {padding-top:64px}
+.desktop-bar .app .shade .panel {max-height:calc(100dvh - 88px)}
+.desktop-bar :is(button,a,input,select,label,.main-nav,.search,.panel) {-webkit-app-region:no-drag}
+@media(min-width:901px) and (max-width:1320px) {
+ .desktop-bar .app header:has(.search:focus-within,.search.open) .main-nav {transform:translateX(-60px)}
+ .desktop-bar .app header:has(.search:focus-within,.search.open) .main-nav button {font-size:0;gap:0;padding:9px 13px}
+}
+@media(min-width:901px) and (max-width:1020px) {.desktop-bar .main-nav button {padding:9px 11px}}
+@media(max-width:740px) {.desktop-bar .app header>.search:is(:focus-within,.open) {min-width:0;width:calc(100vw - var(--pad) - var(--edge) - 50px)}}
