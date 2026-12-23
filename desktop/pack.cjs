@@ -1,8 +1,21 @@
 // Makes dist/ARIA, a folder that runs ARIA for Windows, and a shortcut to it.
-// It uses Electron's own program unchanged. A program with ARIA's name and icon
-// built in would be new and unsigned, and Windows' Smart App Control blocks those.
+// There's no installer: Windows' Smart App Control blocked the unsigned one.
 const { execFileSync } = require("child_process"), fs = require("fs"), path = require("path");
 const here = (...p) => path.join(__dirname, ...p), out = here("dist", "ARIA");
+
+// Gives the program ARIA's icon and name in place of Electron's.
+async function brand(exe) {
+  const { NtExecutable, NtExecutableResource, Resource, Data } = await import("resedit");
+  const file = NtExecutable.from(fs.readFileSync(exe), { ignoreCert: true }), res = NtExecutableResource.from(file);
+  const icons = Data.IconFile.from(fs.readFileSync(here("icon.ico"))).icons.map((icon) => icon.data);
+  for (const { id, lang } of Resource.IconGroupEntry.fromEntries(res.entries))
+    Resource.IconGroupEntry.replaceIconsForResource(res.entries, id, lang, icons);
+  const [info] = Resource.VersionInfo.fromEntries(res.entries);
+  info.setStringValues(info.getAllLanguagesForStringValues()[0], { FileDescription: "ARIA", ProductName: "ARIA" });
+  info.outputToResourceEntries(res.entries);
+  res.outputResource(file);
+  fs.writeFileSync(exe, Buffer.from(file.generate()));
+}
 
 execFileSync(process.execPath, [here("node_modules", "electron", "install.js")], { stdio: "inherit" }); // checks the published checksum
 fs.rmSync(out, { recursive: true, force: true });
@@ -18,4 +31,4 @@ fs.writeFileSync(path.join(app, "package.json"), JSON.stringify({ name, productN
 const quote = (s) => "'" + s.replace(/'/g, "''") + "'", link = here("dist", "ARIA for Windows.lnk");
 execFileSync("powershell", ["-NoProfile", "-Command",
   `$s=(New-Object -ComObject WScript.Shell).CreateShortcut(${quote(link)});$s.TargetPath=${quote(path.join(out, "ARIA.exe"))};$s.WorkingDirectory=${quote(out)};$s.IconLocation=${quote(path.join(app, "icon.ico"))};$s.Description='ARIA for Windows';$s.Save()`]);
-console.log("Ready: " + link);
+brand(path.join(out, "ARIA.exe")).then(() => console.log("Ready: " + link));
