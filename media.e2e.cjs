@@ -56,9 +56,9 @@ const tests = {
   async "closed while playing, opened again as the app: carries on"(b) {
     const { page, errors } = await open(b, { installed: 1 }), { song } = await now(page);
     await page.reload();
-    await page.waitForFunction(() => Number(document.querySelector("[aria-label=Seek]")?.value) > 91);
+    await page.waitForFunction(() => document.querySelector("footer [title=Pause]") && Number(document.querySelector("[aria-label=Seek]").value) > 91);
     const after = await now(page);
-    assert.ok(after.song === song && after.playing && after.at < 100, JSON.stringify(after));
+    assert.ok(after.song === song && after.at < 100, JSON.stringify(after));
     assert.deepEqual(errors, []);
   },
   async "closed while paused: waits at the same place, Play continues"(b) {
@@ -126,6 +126,15 @@ const tests = {
     await page.evaluate(() => yt.pauseVideo()); await settle(page); // in YouTube's own player, on screen
     await page.evaluate(() => { leave(true); leave(false); }); await settle(page);
     assert.equal((await now(page)).playing, false);
+  },
+  async "paused while YouTube is loading: shows paused, Play continues"(b) {
+    const { page } = await open(b);
+    await page.evaluate(() => { yt.pauseVideo = function () { clearInterval(this.t); this.state(3); }; });
+    await page.locator("footer [title=Pause]").click(); await settle(page);
+    assert.equal((await now(page)).playing, false);
+    await page.locator("footer [title=Play]").click(); await settle(page);
+    const s = await now(page);
+    assert.ok(s.playing && s.at >= 90 && s.at < 95, JSON.stringify(s));
   },
   async "media controls: song, progress, pause, play, next, previous"(b) {
     const { page, errors } = await open(b), session = () => page.evaluate(() => ({ title: navigator.mediaSession.metadata.title, artist: navigator.mediaSession.metadata.artist, state: navigator.mediaSession.playbackState, ...media.position }));

@@ -230,7 +230,14 @@ export class Engine {
     }
     this.onNeedTap?.();
   }
-  pause(){this.wanted=false;clearTimeout(this.startTimer);if(this.video)this.frame?.pauseVideo?.();else this.audio.pause()}
+  pause(){
+    this.wanted=false;
+    clearTimeout(this.startTimer);
+    if(!this.video)return this.audio.pause();
+    this.frame?.pauseVideo?.();
+    // While it's loading, YouTube doesn't report the pause.
+    if(this.active){this.active=false;this.controls(false);this.onpause?.()}
+  }
   get paused(){return this.video?!this.active:this.audio.paused}
   get currentTime(){return this.video?(this.lost?this.place:this.fresh&&this.frame.getCurrentTime()||this.offset):this.audio.currentTime}
   set currentTime(value){
