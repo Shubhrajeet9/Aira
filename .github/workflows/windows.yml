@@ -1,0 +1,25 @@
+# Builds ARIA for Windows and publishes it, for the website's "Install ARIA".
+# To release: raise the version in desktop/package.json, then
+#   git tag windows-v1.0.0 && git push origin windows-v1.0.0
+name: ARIA for Windows
+on:
+  push:
+    tags: ["windows-v*"]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run build
+      - run: gh release create $env:GITHUB_REF_NAME dist/ARIA-Windows.zip --title "ARIA for Windows $($env:GITHUB_REF_NAME -replace '^windows-v')" --notes "Extract all, then open ARIA Setup."
+        env:
+          GH_TOKEN: ${{ github.token }}
