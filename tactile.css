@@ -150,3 +150,46 @@
  .hardware .with-lyrics .stereo-seek {height:9.5cqw;inset:auto 5% 4.5%}
  .with-lyrics .sound-bars,.hardware .with-lyrics .stereo-seek input {height:5cqw}
 }
+
+/* The mini Walkman: the same case in a small window, with larger type and keys. */
+.mini-walkman {margin:0;height:100vh;overflow:hidden;background:#141216!important}
+.mini-walkman .hardware-stage {height:100%;min-height:0}
+.mini-walkman .hardware {width:min(100cqw - 10px,(100cqh - 8px)*1.53);aspect-ratio:1.58;transform:translateY(-3px)}
+.mini-walkman .hardware :focus-visible {outline:2px solid #9144ef;outline-offset:.32cqw}
+@container stage (aspect-ratio < 1) {
+ .mini-walkman .hardware {width:min(100cqw - 10px,(100cqh - 14px)*.8);aspect-ratio:.8}
+}
+@container stage (aspect-ratio >= 1) {
+ .mini-walkman .hardware-head {height:12%}
+ .mini-walkman .stereo-brand {font-size:4.4cqw}
+ .mini-walkman .perforations {height:3.7cqw}
+ .mini-walkman .stereo-status {font-size:2.1cqw}
+ .mini-walkman .bezel {top:12.5%;height:58%}
+ .mini-walkman .sleeve {left:2.6%;top:7%;height:86%}
+ .mini-walkman .screen-right {left:38%;right:3.4%;top:8%;bottom:8%}
+ .mini-walkman .screen-label,.mini-walkman .screen-label span:first-child {font-size:2.4cqw}
+ .mini-walkman .screen-song {margin-top:.8cqw;max-width:85%}
+ .mini-walkman .screen-song strong {font-size:5.4cqw}
+ .mini-walkman .screen-song small {font-size:3.3cqw}
+ .mini-walkman .stereo-heart {top:13%;width:7.4cqw;height:7.4cqw}
+ .mini-walkman .stereo-heart svg {width:4.8cqw;height:4.8cqw}
+ .mini-walkman .hardware .stereo-seek {height:41%;font-size:2.7cqw}
+ .mini-walkman .sound-bars,.mini-walkman .hardware .stereo-seek input {height:70%}
+ .mini-walkman .seek-wait {font-size:2.4cqw}
+ .mini-walkman :is(.transport-well,.mode-keys) {top:74.5%;height:18.5%}
+ .mini-walkman .hardware .transport-well svg,.mini-walkman .mode-keys svg {width:4cqw;height:4cqw}
+ .mini-walkman .hardware .transport-well .play svg {width:5cqw;height:5cqw}
+ .mini-walkman .dial-block {top:72.5%}
+ .mini-walkman .dial-block span {font-size:2.2cqw;bottom:-6%}
+ /* Lyrics take the whole screen here */
+ .mini-walkman .with-lyrics .sleeve {display:none}
+ .mini-walkman .with-lyrics .screen-right {left:4%}
+ .mini-walkman .with-lyrics .screen-song {margin-top:.4cqw}
+ .mini-walkman .with-lyrics .screen-song strong {font-size:4cqw}
+ .mini-walkman .with-lyrics .screen-song small {font-size:2.9cqw}
+ .mini-walkman .with-lyrics .stereo-heart {top:9%;width:6.6cqw;height:6.6cqw}
+ .mini-walkman .screen-lyrics {inset:9cqw 0 6.6cqw}
+ .mini-walkman .screen-lyrics p {font-size:4cqw;padding:.6cqw 0}
+ .mini-walkman .hardware .with-lyrics .stereo-seek {height:6cqw}
+ .mini-walkman .with-lyrics .sound-bars,.mini-walkman .hardware .with-lyrics .stereo-seek input {height:3cqw}
+}

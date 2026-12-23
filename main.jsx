@@ -24,6 +24,7 @@ import QueueList from "./QueueList";
 import { useUpdate } from "./update";
 import { CoverDeck } from "./components/ui/cover-deck";
 import Tactile from "./Tactile";
+import MiniWalkman, { canFloat, openMini } from "./MiniWalkman";
 import React, { useState as state, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -50,6 +51,7 @@ import {
   VolumeX,
   ListMusic,
   Maximize2,
+  PictureInPicture2,
   Minimize2,
   Ellipsis,
   AudioLines,
@@ -282,10 +284,11 @@ function App() {
   // The YouTube player is hidden unless turned on in Settings. It also appears
   // while a song needs a tap in it to start, which phones can require.
   const [miniVideo,showMini]=state(false);
+  const [mini,setMini]=state(null); // the floating Walkman's window
   const [hidePlayer,setHidePlayer]=saved("hidePlayer",true);
   const [tapNeeded,askTap]=state(false);
   const playerCard=tapNeeded || (miniVideo && !hidePlayer);
-  const newVersion=useUpdate(()=>!player.used && !document.querySelector(".search input")?.value);
+  const newVersion=useUpdate(()=>!player.used && !window.documentPictureInPicture?.window && !document.querySelector(".search input")?.value);
   const [videoOpen,showVideo]=state(false);
   const [videoError,videoNotice]=state("");
   const videoHost=useRef(null);
@@ -294,7 +297,9 @@ function App() {
     // The YouTube player is off-screen, so its problems show as ARIA messages.
     player.onVideoError=message=>{videoNotice(message);if(message)E(message)};
     player.onNeedTap=()=>{askTap(true);E("Tap play in the YouTube player to start this song.")};
-    return ()=>{player.destroyVideo();player.host=null;player.onVideoError=player.onNeedTap=null};
+    // The first song can't start while ARIA is minimized: bring it back.
+    player.onoffscreen=()=>{if(window.documentPictureInPicture?.window)window.focus()};
+    return ()=>{player.destroyVideo();player.host=null;player.onVideoError=player.onNeedTap=player.onoffscreen=null};
   },[]);
   function closeVideo(){
     player.src="";showVideo(false);showMini(false);askTap(false);videoNotice("");S(false);U(0);
@@ -1338,6 +1343,32 @@ function App() {
     A(false);XF(false);setQueueTab("");showLyrics(kind);
   }
   const progress=<SeekBar key={id} time={time} duration={t.id ? duration : 0} seek={seek}/>;
+  const walkmanDeck = (expand) => (
+    <Tactile track={t} cover={visibleArt} retry={retryArtwork} playing={playing}
+      time={time} duration={duration} analyser={analyser} controls={controls} seekBar={progress}
+      volume={vol} setVolume={V} like={heart(id).props.click} liked={likes.includes(id)}
+      position={t.id?played+1:0} total={played+(t.id?1:0)+queue.filter(i=>i!==id&&find(i)).length}
+      seek={seek} next={next} clock={playbackClock} expand={expand}/>
+  );
+  async function floatWalkman() {
+    if (mini) return mini.close();
+    if (!player.src && !t.src && shelves[0]?.tracks.length) {
+      // Nothing played yet: have the first song waiting.
+      const [first, ...rest] = shelves[0].tracks;
+      remember([first]);
+      Q(rest.map((x) => x.id));
+      select(first.id);
+      player.src = first.src;
+    }
+    if (player.video && !player.frame) E("Opening the mini Walkman…");
+    try {
+      await player.warm();
+      setMini(await openMini());
+      E("");
+    } catch {
+      E("Your browser couldn't open the mini Walkman.");
+    }
+  }
   const lyricPane = (
             <Lyrics
               track={t}
@@ -1520,12 +1551,11 @@ function App() {
             lyricPane
           ) : stereo ? (
             <>
-            <button className="leave-walkman" aria-label="Signature" onClick={()=>A(false)}><X/>Close Walkman</button>
-            <Tactile track={t} cover={visibleArt} retry={retryArtwork} playing={playing}
-              time={time} duration={duration} analyser={analyser} controls={controls} seekBar={progress}
-              volume={vol} setVolume={V} like={heart(id).props.click} liked={likes.includes(id)}
-              position={t.id?played+1:0} total={played+(t.id?1:0)+queue.filter(i=>i!==id&&find(i)).length}
-              seek={seek} next={next} clock={playbackClock} expand={expandArtwork}/>
+            <div className="walkman-bar">
+              <button aria-label="Signature" onClick={()=>A(false)}><X/>Close Walkman</button>
+              {canFloat && !phone && <button aria-pressed={!!mini} onClick={floatWalkman}><PictureInPicture2/>{mini ? "Close mini Walkman" : "Keep on desktop"}</button>}
+            </div>
+            {walkmanDeck(expandArtwork)}
             </>
           ) : full ? (
             <div className="art-stage">
@@ -1984,6 +2014,7 @@ function App() {
             click={() => V(vol ? 0 : 0.7)}
           />
           {slider(vol, 1, V, "Volume")}
+          {canFloat && !phone && <B icon={PictureInPicture2} label={mini ? "Close mini Walkman" : "Mini Walkman"} on={!!mini} click={floatWalkman}/>}
           <B
             icon={Maximize2}
             label="Expand"
@@ -1991,6 +2022,9 @@ function App() {
           />
         </div>
       </footer>}
+      {mini && <MiniWalkman mini={mini} closed={()=>setMini(null)} toggle={toggle} skip={n=>seek(player.currentTime+n)}>
+        {walkmanDeck(()=>{window.focus();mini.close()})}
+      </MiniWalkman>}
       {modal && (
         <div className="shade" onClick={() => M("")}>
           <div className="panel" key={modal.title || modal} data-page={typeof modal==="string"?modal:"Track"} role="dialog" aria-modal="true" aria-label={modal.title || modal} onClick={(e) => e.stopPropagation()}>

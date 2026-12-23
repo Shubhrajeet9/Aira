@@ -68,10 +68,10 @@
 @media(max-width:1180px) {.app footer .quality,.app footer .tools input {display:none}}
 
 /* Walkman */
-.leave-walkman {position:absolute;z-index:2;top:6px;left:50%;transform:translateX(-50%);padding:8px 16px;border-radius:24px;background:#00000052;border:1px solid #ffffff1f;font-size:13px;font-weight:650;color:#fff}
-.leave-walkman:active {transform:translateX(-50%) scale(.97)}
-.leave-walkman svg {width:16px;height:16px}
-.app main:has(.leave-walkman) {position:relative;padding-top:48px!important}
+.walkman-bar {position:absolute;z-index:2;top:6px;left:0;right:0;display:flex;justify-content:center;gap:8px;pointer-events:none}
+.walkman-bar button {pointer-events:auto;padding:8px 16px;border-radius:24px;background:#00000052;border:1px solid #ffffff1f;font-size:13px;font-weight:650;color:#fff}
+.walkman-bar svg {width:16px;height:16px}
+.app main:has(.walkman-bar) {position:relative;padding-top:48px!important}
 
 /* Cards, Flags, Walkman */
 .look {display:inline-flex;gap:2px;padding:4px;border-radius:30px;background:#00000052;border:1px solid #ffffff14;width:fit-content}

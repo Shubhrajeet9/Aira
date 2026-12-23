@@ -82,8 +82,26 @@ export class Engine {
     if(value && !this.video && !value.startsWith("yt:"))this.audio.src=value;
     else {this.audio.removeAttribute("src");this.audio.load()}
   }
+  // Chrome lets a page's first video sound only if it loads right after a click,
+  // with the page on screen. Start the waiting song silently and pause it again,
+  // so Play works later from the mini Walkman. Settles when that's done.
+  warm(){
+    if(!this.video||this.frame||document.hidden)return Promise.resolve();
+    return new Promise(done=>{
+      this.warming=this.muted=true;
+      this.onwarm=done;
+      setTimeout(done,4000); // a click counts for 5 seconds, and the window needs it
+      this.load().catch(done);
+    });
+  }
+  warmed(){
+    this.warming=false;
+    this.onwarm?.();
+    if(this.muted){this.muted=false;this.frame?.unMute?.()}
+  }
   reuse(){
     clearTimeout(this.startTimer);
+    this.warmed();
     this.queued=true;   // load the new song on play()
     this.fresh=false;   // the player still reports the old song's time and length
     this.settling=true; // and may still report that it ended
@@ -95,6 +113,7 @@ export class Engine {
     clearTimeout(this.loadTimer);
     clearTimeout(this.startTimer);
     this.token={};
+    this.warming=this.muted=false;
     this.frame?.destroy?.();
     this.frame=null;
     this.video=null;
@@ -105,6 +124,7 @@ export class Engine {
   async play(){
     this.wanted=this.used=true;
     if(!this.video)return this.audio.play();
+    this.warmed();
     if(this.queued){
       this.queued=false;
       this.onbuffering?.(true);
@@ -114,8 +134,12 @@ export class Engine {
       return;
     }
     if(this.frame?.playVideo){this.frame.playVideo();this.expectStart();return}
-    const token=this.token,video=this.video;
+    if(document.hidden)this.onoffscreen?.();
     this.onbuffering?.(true);
+    return this.load();
+  }
+  async load(){
+    const token=this.token,video=this.video;
     const YT=await youtube();
     if(token!==this.token||this.frame)return;
     const node=document.createElement("div");
@@ -141,12 +165,17 @@ export class Engine {
           this.ready=true;
           target.setVolume(this.volume*100);
           if(this.offset)target.seekTo(this.offset,true);
+          if(this.warming)target.mute();
           target.playVideo();
-          this.expectStart();
+          if(!this.warming)this.expectStart();
           this.watch(target);
         },
         onStateChange:({data})=>{
           if(token!==this.token||this.queued)return;
+          if(this.warming){
+            if(data===1){this.frame.pauseVideo();this.frame.seekTo(this.offset,true);this.warmed()}
+            return;
+          }
           if(this.settling){
             if(data===0||data===2)return; // about the previous song
             this.settling=false;
@@ -169,7 +198,7 @@ export class Engine {
             }
           }
         },
-        onAutoplayBlocked:()=>{if(token===this.token)this.needTap()},
+        onAutoplayBlocked:()=>{if(token===this.token)this.warming?this.warmed():this.needTap()},
         onError:({data})=>fail([101,150].includes(data)?"The owner has disabled embedding. Choose another version.":"YouTube playback unavailable ("+data+"). Try another version.")
       }});
   }

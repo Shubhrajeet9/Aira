@@ -30,7 +30,7 @@ function fakes() {
     end() { clearInterval(this.t); this.at = this.length; this.state(0); }
     pauseVideo() { clearInterval(this.t); this.state(2); }
     destroy() { clearInterval(this.t); }
-    seekTo(n) { this.at = n; } getCurrentTime() { return this.at; } getDuration() { return this.length; } getPlayerState() { return this.s; } setVolume() {}
+    seekTo(n) { this.at = n; } getCurrentTime() { return this.at; } getDuration() { return this.length; } getPlayerState() { return this.s; } setVolume() {} mute() {} unMute() {}
   } };
 }
 const now = (page) => page.evaluate(() => ({ song: document.querySelector("footer .track strong, footer .track span").innerText.split("\n")[0], playing: !!document.querySelector("footer [title=Pause]"), at: Number(document.querySelector("[aria-label=Seek]").value) }));
@@ -163,7 +163,13 @@ const tests = {
 };
 (async () => {
   const b = await chromium.launch({ channel: process.env.BROWSER || "msedge", args: ["--mute-audio", "--autoplay-policy=no-user-gesture-required"] });
-  const all = await Promise.allSettled(Object.entries(tests).map(([name, run]) => run(b).then(() => console.log("ok  ", name), (e) => { throw Error(name + "\n     " + e.message.slice(0, 500)); })));
+  const all = [], left = Object.entries(tests);
+  await Promise.all([1, 2, 3].map(async () => { // three at a time: more overload the computer
+    for (let t; (t = left.shift()); ) {
+      const [name, run] = t;
+      await run(b).then(() => { console.log("ok  ", name); all.push({}); }, (e) => all.push({ status: "rejected", reason: Error(name + "\n     " + e.message.slice(0, 500)) }));
+    }
+  }));
   await b.close();
   const bad = all.filter((r) => r.status === "rejected");
   bad.forEach((r) => console.error("FAIL", r.reason.message));

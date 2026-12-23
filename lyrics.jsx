@@ -55,13 +55,14 @@ export function ScreenLyrics({ track, clock, seek }) {
   useEffect(() => {
     if (!data.synced?.length) return;
     let frame;
+    const view = box.current.ownerDocument.defaultView; // the mini Walkman's own window runs while ARIA is minimized
     const tick = () => {
       const now = clock() + 0.2 - offset;
       setActive(data.synced.findLastIndex((l) => l.t <= now));
-      frame = requestAnimationFrame(tick);
+      frame = view.requestAnimationFrame(tick);
     };
     tick();
-    return () => cancelAnimationFrame(frame);
+    return () => view.cancelAnimationFrame(frame);
   }, [data, offset]);
   useEffect(() => {
     const view = box.current, line = view?.children[Math.max(0, active)];

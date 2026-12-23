@@ -103,7 +103,7 @@ function useScan({time,duration,seek,next,id}){
   function stop(commit){
     const r=run.current;
     if(!r)return;
-    clearTimeout(r.timer);
+    r.view.clearTimeout(r.timer);
     run.current=null;
     if(r.at!==undefined && commit)latest.current.seek(r.at);
     setAt(null);
@@ -114,7 +114,8 @@ function useScan({time,duration,seek,next,id}){
       held.current=false;
       if(!e.isPrimary || e.button!==0 || latest.current.duration<=1)return;
       e.target.closest("button")?.setPointerCapture(e.pointerId); // on the button, so a tap still clicks it
-      const r=run.current={};
+      const view=e.currentTarget.ownerDocument.defaultView; // the mini Walkman has its own window
+      const r=run.current={view};
       let steps=0;
       const step=()=>{
         if(run.current!==r)return;
@@ -123,9 +124,9 @@ function useScan({time,duration,seek,next,id}){
         if(r.at>=latest.current.duration){stop(false);latest.current.next();return}
         r.at=Math.max(0,r.at);
         setAt(r.at);
-        r.timer=setTimeout(step,100);
+        r.timer=view.setTimeout(step,100);
       };
-      r.timer=setTimeout(step,450);
+      r.timer=view.setTimeout(step,450);
     },
     onPointerUp:()=>stop(true),
     onPointerCancel:()=>stop(true),
@@ -145,7 +146,7 @@ export default function Tactile({track,cover,retry,playing,time,duration,analyse
     const button=event.target.closest(".transport-well button,.mode-keys button");
     if(!button)return;
     button.classList.add("pushed");
-    setTimeout(()=>button.classList.remove("pushed"),125);
+    button.ownerDocument.defaultView.setTimeout(()=>button.classList.remove("pushed"),125);
   }
   return <div className="hardware-stage">
     <div className="hardware" onClickCapture={push} role="group" aria-label="ARIA stereo">
