@@ -1,10 +1,13 @@
-import sys, re, time, threading, os
+import sys, re, time, threading, os, hashlib
+from functools import lru_cache
 from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, '.deps')
 import asyncio
 from fastapi import FastAPI, HTTPException, Response
-from fastapi.staticfiles import StaticFiles
+from starlette.datastructures import Headers
+from starlette.responses import FileResponse
+from starlette.staticfiles import NotModifiedResponse, StaticFiles
 import uvicorn
 from ytmusicapi import YTMusic
 
@@ -315,6 +318,25 @@ def health():
     return {'ok': True, 'country': COUNTRY, 'started': STARTED, 'pid': os.getpid()}
 
 
-app.mount('/', StaticFiles(directory='dist', html=True))
+@lru_cache(maxsize=256)
+def _tag(path, _date, _size):
+    with open(path, 'rb') as file:
+        return '"' + hashlib.md5(file.read()).hexdigest() + '"'
+
+
+class Pages(StaticFiles):
+    """Tags files by their content. The usual tag is made of date and size, but
+    Vercel gives every file the same date and a new page is often as long as the
+    old one, so browsers were told to keep the old ARIA."""
+
+    def file_response(self, full_path, stat_result, scope, status_code=200):
+        response = FileResponse(full_path, status_code=status_code, stat_result=stat_result)
+        response.headers['etag'] = _tag(str(full_path), stat_result.st_mtime_ns, stat_result.st_size)
+        if self.is_not_modified(response.headers, Headers(scope=scope)):
+            return NotModifiedResponse(response.headers)
+        return response
+
+
+app.mount('/', Pages(directory='dist', html=True))
 if __name__ == '__main__':
     uvicorn.run(app, host='127.0.0.1', port=PORT)
