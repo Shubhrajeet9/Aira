@@ -3,6 +3,9 @@ from functools import lru_cache
 from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, '.deps')
+for _out in (sys.stdout, sys.stderr):  # a Hindi title in a message must not stop a request on Windows
+    if hasattr(_out, 'reconfigure'):
+        _out.reconfigure(errors='backslashreplace')
 import asyncio
 from fastapi import FastAPI, HTTPException, Response
 from starlette.datastructures import Headers

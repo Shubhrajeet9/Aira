@@ -21,6 +21,27 @@ def moods():
     return [g for g in groups if g["names"]]
 
 
+def playlists_in(node):
+    """Every playlist on a page, whatever else is listed there."""
+    if isinstance(node, list):
+        for item in node:
+            yield from playlists_in(item)
+    elif isinstance(node, dict):
+        key = node.get("browseId")
+        if isinstance(key, str) and key.startswith("VL"):
+            yield key[2:]
+        for item in node.values():
+            yield from playlists_in(item)
+
+
+def mood_playlists(params):
+    try:
+        return [p["playlistId"] for p in api().get_mood_playlists(params) if p.get("playlistId")]
+    except Exception:  # noqa: BLE001 - some moods also list songs, which ytmusicapi can't read
+        page = api()._send_request("browse", {"browseId": "FEmusic_moods_and_genres_category", "params": params})
+        return list(dict.fromkeys(playlists_in(page)))
+
+
 @router.get("/mood")
 def mood(name: str):
     """About 150 songs: a few from each of the mood's first playlists, so no single one takes over."""
@@ -29,7 +50,7 @@ def mood(name: str):
         raise HTTPException(404)
 
     def run():
-        listed = [p["playlistId"] for p in api().get_mood_playlists(params) if p.get("playlistId")][:6]
+        listed = mood_playlists(params)[:6]
         with ThreadPoolExecutor(6) as pool:
             lists = list(pool.map(lambda key: guarded(lambda: playlist(key), []), listed))
         found = {}
