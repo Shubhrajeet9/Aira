@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   ChevronLeft, ChevronRight, Clock3, Disc3, Download, Flag as FlagIcon, Flame, Folder, GalleryHorizontal,
-  GalleryHorizontalEnd, Guitar, Heart, ListMusic, MicVocal, Pause, Play, Plus, Radio, RadioReceiver,
+  GalleryHorizontalEnd, Sparkles, Guitar, Heart, ListMusic, MicVocal, Pause, Play, Plus, Radio, RadioReceiver,
 } from "lucide-react";
 import Flag from "./Flag";
 import { fallbackFor } from "./audio";
@@ -60,7 +60,7 @@ export function LookSwitch({ look, setLook, walkman }) {
   );
 }
 
-function Stage({ songs, current, playing, look, setLook, walkman, heart, play, show, gallery, onArt }) {
+function Stage({ why, songs, current, playing, look, setLook, walkman, heart, play, show, gallery, onArt }) {
   const [index, setIndex] = useState(0);
   // Playing a pick changes the recommendations. Keep the ones on screen once used.
   const held = useRef(null);
@@ -80,7 +80,7 @@ function Stage({ songs, current, playing, look, setLook, walkman, heart, play, s
   return (
     <section className="stage">
       <div className="stage-text">
-        <small>{at ? "Recommended for you" : "Top recommendation"}</small>
+        <small title="Why this song is here">{why(song) || (at ? "Recommended for you" : "Top recommendation")}</small>
         <h1 title={song.title}>{song.title}</h1>
         <p>{song.catalogArtist || song.artist}</p>
         <div className="stage-acts">
@@ -138,7 +138,7 @@ function Tile({ title, note, label, art, icon: Icon, tone = "", size = "", open,
 }
 
 export default function Home({
-  songs, personal, shelves, status, recent, liked, following, trendingArtists, current, playing, look, setLook, walkman,
+  why, songs, personal, shelves, status, recent, liked, following, trendingArtists, current, playing, look, setLook, walkman,
   heart, play, playAll, show, gallery, onArt, list, setList, rows, go, artist, dial, station,
 }) {
   const chips = useRef();
@@ -216,7 +216,7 @@ export default function Home({
   const shelfNames = new Set(shelves.map((s) => s.title));
   return (
     <div className="home">
-      <Stage {...{ songs, current, playing, look, setLook, walkman, heart, play, show, gallery, onArt }} />
+      <Stage {...{ why, songs, current, playing, look, setLook, walkman, heart, play, show, gallery, onArt }} />
       {!songs.length && <div className="home-empty"><p>{status || "Choose music to start your recommendations."}</p><button onClick={() => go("Trending")}>Browse trending</button></div>}
       <div className="home-chips" ref={chips} role="group" aria-label="Browse">
         <button aria-pressed={!list} onClick={() => setList(null)}>For you</button>
@@ -235,19 +235,26 @@ export default function Home({
   );
 }
 
-export function Library({ counts, lists, coverOf, go, create, install }) {
+export function Library({ counts, lists, smart, coverOf, go, create, createSmart, install }) {
   const songs = (n) => n + (n === 1 ? " song" : " songs");
   return (
     <div className="library">
       <div className="bento">
         <Tile tone="red" icon={Heart} title="Liked Songs" note={songs(counts.liked)} open={() => go("Liked Songs")} />
         <Tile tone="teal" icon={Clock3} title="Recently Played" note={songs(counts.recent)} open={() => go("Recently Played")} />
-        <Tile tone="plum" icon={Disc3} title="Albums" note="As a list or as flags" open={() => go("Albums")} />
+        <Tile tone="plum" icon={Disc3} title="Albums" note={counts.albums + (counts.albums === 1 ? " album" : " albums")} open={() => go("Albums")} />
         <Tile icon={Folder} title="Local Files" note={songs(counts.local)} open={() => go("Local Files")} />
       </div>
       <h2>Playlists</h2>
       <div className="library-lists">
         <button onClick={create} aria-label="Create playlist"><i><Plus /></i><span><b>New playlist</b><small>Name it, then add songs</small></span></button>
+        <button onClick={createSmart} aria-label="Create smart playlist"><i><Sparkles /></i><span><b>New smart playlist</b><small>Fills itself from rules you set</small></span></button>
+        {Object.entries(smart).map(([name, ids]) => (
+          <button key={"smart " + name} title={name} onClick={() => go(name)}>
+            {coverOf(ids[0]) ? <img src={coverOf(ids[0])} alt="" /> : <i><Sparkles /></i>}
+            <span><b>{name}</b><small>Smart · {songs(ids.length)}</small></span>
+          </button>
+        ))}
         {Object.entries(lists).map(([name, ids]) => (
           <button key={name} title={name} onClick={() => go(name)}>
             {coverOf(ids[0]) ? <img src={coverOf(ids[0])} alt="" /> : <i><ListMusic /></i>}

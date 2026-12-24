@@ -41,6 +41,7 @@ export class Engine {
   constructor() {
     this.used=false; // has anything been played since ARIA opened?
     this.listening=false;
+    this.dim=1; // fades between songs: 0 is silent
     const audio=this.audio=new Audio();
     audio.preload="none";
     audio.crossOrigin="anonymous";
@@ -76,6 +77,7 @@ export class Engine {
     else this.destroyVideo();
     this.audio.pause();
     this.video=video;
+    this.dim=0;this.fade=1; // the player may still be turned down from the last song's fade
     this.offset=0;
     if(!value)this.wanted=false;
     if(!this.video)this.controls(false);
@@ -163,7 +165,7 @@ export class Engine {
           if(token!==this.token)return;
           clearTimeout(this.loadTimer);
           this.ready=true;
-          target.setVolume(this.volume*100);
+          target.setVolume(this.volume*this.dim*100);
           if(this.offset)target.seekTo(this.offset,true);
           if(this.warming)target.mute();
           target.playVideo();
@@ -231,6 +233,7 @@ export class Engine {
     this.onNeedTap?.();
   }
   pause(){
+    this.onstop?.();
     this.wanted=false;
     clearTimeout(this.startTimer);
     if(!this.video)return this.audio.pause();
@@ -246,5 +249,8 @@ export class Engine {
   }
   get duration(){return this.video?(this.fresh?this.frame.getDuration():NaN):this.audio.duration}
   get volume(){return this.audio.volume}
-  set volume(value){this.audio.volume=value;this.frame?.setVolume?.(value*100)}
+  set volume(value){this.audio.volume=value;this.frame?.setVolume?.(value*this.dim*100)}
+  // YouTube's player takes only a volume, so this is how its songs fade.
+  get fade(){return this.dim}
+  set fade(value){if(value!==this.dim){this.dim=value;this.frame?.setVolume?.(this.volume*value*100)}}
 }

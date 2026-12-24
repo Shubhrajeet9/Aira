@@ -6,7 +6,7 @@ import {
   animate,
   motion,
   useMotionValue,
-  useReducedMotion,
+  useReducedMotionConfig as useReducedMotion, // also ARIA's own "Less motion"
   useTransform,
   type MotionStyle,
   type MotionValue,

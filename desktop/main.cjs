@@ -1,6 +1,6 @@
 // ARIA for Windows: the ARIA site in its own program, plus the mini Walkman as
 // a bare window (no title bar) that stays on the desktop when ARIA is closed.
-const { app, BrowserWindow, Menu, ipcMain, screen, session, shell } = require("electron");
+const { app, BrowserWindow, dialog, Menu, ipcMain, screen, session, shell } = require("electron");
 const fs = require("fs"), path = require("path");
 const setup = require("./setup.cjs");
 
@@ -114,6 +114,8 @@ ipcMain.on("aria:open", (event) => {
   showMain(); // first, or closing the Walkman would end the program
   mini?.close();
 });
+// Reading a folder again needs a click, unless the program itself asks.
+ipcMain.on("aria:folders", (event) => { if (ours(event)) main?.webContents.executeJavaScript("window.openMusicFolders?.()", true).catch(() => {}); });
 ipcMain.on("aria:retry", () => main?.loadURL(home));
 const update = require("./update.cjs")((state) => { if (main && !main.isDestroyed()) main.webContents.send("aria:update", state); }, () => app.quit());
 ipcMain.on("aria:update", (event, ask) => { if (ours(event) && ["state", "check", "start"].includes(ask)) update[ask](); });
@@ -147,7 +149,17 @@ else {
     Menu.setApplicationMenu(null);
     if (process.argv.includes("--uninstall")) return uninstall();
     // Only what ARIA uses.
-    session.defaultSession.setPermissionRequestHandler((_web, permission, answer) => answer(["fullscreen", "screen-wake-lock"].includes(permission)));
+    // Folders are the ones you pick in Windows' own window, and only for reading.
+    const fine = (permission, details) => ["fullscreen", "screen-wake-lock", "speaker-selection"].includes(permission) ||
+      (permission === "fileSystem" && details?.fileAccessType !== "writable");
+    session.defaultSession.setPermissionRequestHandler((_web, permission, answer, details) => answer(fine(permission, details)));
+    // Whole drives' system folders, and Downloads or Documents themselves, are kept private.
+    session.defaultSession.on("file-system-access-restricted", async (_event, { isDirectory }, answer) => {
+      if (!isDirectory) return answer("deny");
+      const { response } = await dialog.showMessageBox(main, { type: "info", title: "ARIA", message: "ARIA can't use this whole folder",
+        detail: "It holds private or system files. Choose a folder inside it, such as one with only music.", buttons: ["Choose another", "Cancel"], cancelId: 1 });
+      answer(response === 0 ? "tryAgain" : "deny");
+    });
     openMain();
     if (app.isPackaged) update.watch();
   });

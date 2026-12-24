@@ -18,7 +18,7 @@ STARTED = time.time()  # launch.py restarts servers older than the code on disk
 
 
 # The same for every visitor, so Vercel's CDN can answer repeats.
-SHARED = re.compile(r'/api/(home|search|everything|artists?|album|playlist|youtube|lyrics|charts)\b')
+SHARED = re.compile(r'/api/(home|search|everything|artists?|album|playlist|youtube|lyrics|charts|moods?)\b')
 
 
 @app.middleware('http')
@@ -147,7 +147,9 @@ def words(text):
 # Audius (online.py) still streams songs saved from it, or set ARIA_CATALOG=audius.
 if os.environ.get('ARIA_CATALOG', 'youtube').lower() != 'audius':
     from ytcatalog import router as youtube_router
+    from moods import router as moods_router
     app.include_router(youtube_router)
+    app.include_router(moods_router)
 from online import router as online_router
 app.include_router(online_router)
 

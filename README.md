@@ -1,6 +1,13 @@
 # ARIA
 
 ## What's new
+- **Library tools**: Albums shows albums from your files and YouTube Music together. Every list can be searched, sorted and edited in bulk (**Select**), with Undo. Code: `library.mjs` (the rules), `LibraryTools.jsx`. Tests: `node library.test.mjs`, and `node library.e2e.cjs` with the server running.
+- **Smart playlists** fill themselves from rules: mood or genre, artist, liked, last played, times played, length and source. Moods and genres are YouTube Music's own lists (`moods.py`), fetched again each day.
+- **What ARIA learned** (Radio, or Settings): see, raise, lower, forget or reset what shapes your radio and mixes. Home and the track menu say why a song is suggested.
+- **Playback** (Settings; all off at first): even loudness, crossfade and the choice of speakers for Local Files. YouTube's player accepts only a volume, so its songs fade out and in without overlapping. Code: `playback.js`.
+- **Backup and other devices**: save or restore the library as a file (Settings), send the queue to another device (**Send** in Up next), and share a playlist as a link or QR code. Links carry only YouTube Music song ids and the playlist's name. There are no accounts, so nothing syncs by itself.
+- **Music folders** (Local Files; Chrome, Edge and ARIA for Windows from 1.1.3): ARIA follows a folder as songs are added or deleted. It also finds duplicates and corrects song details, in ARIA only: your files are never changed. Code: `folders.js`.
+- **Accessibility**: keyboard shortcuts (press **?**), more contrast and less motion.
 - **ARIA for Windows** (`desktop/`): ARIA as its own program. Close ARIA and the Walkman stays on the desktop, playing, with no title bar. ARIA's own window has none either: its menu is the title bar, beside Windows' buttons. Move it by its case, resize it by the bottom-right corner, click the cover to open ARIA, and × to stop. It shows the live site, so it updates with it, and it looks for newer versions of the program itself (`desktop/update.cjs`; also in Settings); its library is separate from the browser's, and it has no voice search. Build: `cd desktop`, `npm install`, `npm run build`, then open `desktop/dist/ARIA-Setup.exe`. On Windows, the website's Settings offers it as a download; pushing a `windows-v…` tag builds and publishes a new one (`.github/workflows/windows.yml`). It installs for your Windows account only, never starts by itself, and uninstalls from Windows' Installed apps. To use another address, set `ARIA_URL`.
 - The mini Walkman stretches to fill its window, whatever its shape.
 - **Mini Walkman on the desktop** (Chrome and Edge on computers): press the small-window button in the song bar, or **Keep on desktop** above the Walkman. The Walkman opens in its own window that stays on top of other apps, with all its controls and lyrics. Then minimize ARIA. Click the cover to come back. The window belongs to ARIA, so closing ARIA closes it. Code: `MiniWalkman.jsx`. Test: `node mini.e2e.cjs`.
@@ -89,7 +96,7 @@ Python 3.12 and Node 26 were used here. To restore dependencies and rebuild run
 
 Run node smoke.cjs with the production server active and Edge installed. The optional media.py generator needs Pillow and NumPy and rewrites the sample collection.
 
-This is an early local player. The discovery dial influences station generation using simple local scoring. Home mixes are curated examples. Quality labels describe source files. No bit-perfect output, subscription playback, automatic cross-service matching, synchronized lyrics, crossfade or gapless guarantee yet.
+This is an early local player. The discovery dial influences station generation using simple local scoring. Home mixes are curated examples. Quality labels describe source files. No bit-perfect output, subscription playback or gapless guarantee yet.
 
 ## UI
 Signature uses the supplied components/ui/cover-deck.tsx. This shared component directory keeps reusable UI separate from playback state. Vite compiles TypeScript and Tailwind utility classes. Run npx tsc --noEmit to check the carousel. Global styles live in style.css. For optional shadcn scaffolding, configure the @ path alias to the project root in Vite and tsconfig, then run npx shadcn@latest init and select components/ui. Preserve the current global styles when merging generated CSS.

@@ -110,11 +110,14 @@ function setup() {
   );
   scene.add(mesh);
 }
+// Less motion: each flag is drawn once and stays.
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+const still = () => calm.matches || document.documentElement.classList.contains("less-motion");
 function draw(ms) {
   if (panels.size) frame = requestAnimationFrame(draw);
   if (contextLost(ms)) return;
   for (const panel of panels) {
-    if (!panel.visible || !panel.map || ms - panel.last < panel.interval)
+    if (!panel.visible || !panel.map || ms - panel.last < panel.interval || (panel.drawn && still()))
       continue;
     panel.last = ms;
     const { canvas, map } = panel;

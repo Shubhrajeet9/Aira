@@ -21,6 +21,13 @@ import Lyrics from "./lyrics";
 import "./utilities.css";
 
 import QueueList from "./QueueList";
+import { MotionConfig } from "motion/react";
+import { albumsOf, duplicatesOf, forget, learned, listLink, makeBackup, matching, mergeBackup, moodsIn, nudge, queueLink, readBackup, readLink, reasonsFor, smartSongs, sorted, sortedAlbums } from "./library.mjs";
+import { AlbumPage, Albums, Duplicates, EditDetails, PickBar, SmartForm, SongTools } from "./LibraryTools";
+import SongMenu from "./SongMenu";
+import { AccessSettings, Backup, Folders, Incoming, PlaybackSettings, ShareLink, Shortcuts, Taste, UndoToast } from "./Sheets";
+import { canWatch, readTags, useFolders } from "./folders";
+import * as deck from "./playback";
 import { useUpdate } from "./update";
 import { CoverDeck } from "./components/ui/cover-deck";
 import Tactile from "./Tactile";
@@ -67,6 +74,14 @@ import {
   MicVocal,
   Guitar,
   Smartphone,
+  Send,
+  Share2,
+  Sparkles,
+  Trash2,
+  Copy,
+  DatabaseBackup,
+  Keyboard,
+  Pencil,
 } from "lucide-react";
 import { get, set } from "idb-keyval";
 import { installed, onWindows, useInstall } from "./install.js";
@@ -80,6 +95,7 @@ import "./themes.css";
 import "./surfaces.css";
 import "./listening.css";
 import "./shell.css";
+import "./library-tools.css";
 
 const idle = {
   id: 0,
@@ -103,6 +119,8 @@ const fmt = (n) =>
   String(Math.floor(n || 0) % 60).padStart(2, "0");
 const player = new Engine();
 const playbackClock = () => player.currentTime || 0;
+// A reload now would close the Walkman or lose something half done.
+const inUse = () => miniOpen() || !!document.querySelector(".shade, .pick-bar") || !!document.querySelector(".search input")?.value;
 const SEARCHING = "Searching…";
 async function recoverSaved(track, signal) {
   // Older entries may credit the uploader. Search by title first.
@@ -144,30 +162,8 @@ function retryArtwork(img, track) {
     : fallback;
 }
 
-let ctx,
-  analyser,
-  filters = [],
-  sleep;
-function sound() {
-  if (!ctx) {
-    ctx = new AudioContext();
-    analyser = ctx.createAnalyser();
-    let node = ctx.createMediaElementSource(player.audio);
-    filters = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000].map(
-      (f) => {
-        let eq = ctx.createBiquadFilter();
-        eq.type = "peaking";
-        eq.frequency.value = f;
-        node.connect(eq);
-        node = eq;
-        return eq;
-      },
-    );
-    node.connect(analyser);
-    analyser.connect(ctx.destination);
-  }
-  ctx.resume();
-}
+let sleep;
+const sound = () => deck.sound(player);
 const B = ({ icon: I, label, on, click, cls = "" }) => (
   <button
     title={label}
@@ -292,7 +288,7 @@ function App() {
   const [hidePlayer,setHidePlayer]=saved("hidePlayer",true);
   const [tapNeeded,askTap]=state(false);
   const playerCard=tapNeeded || (miniVideo && !hidePlayer);
-  const newVersion=useUpdate(()=>!player.used && !miniOpen() && !document.querySelector(".search input")?.value);
+  const newVersion=useUpdate(()=>!player.used && !inUse());
   const [videoOpen,showVideo]=state(false);
   const [videoError,videoNotice]=state("");
   const videoHost=useRef(null);
@@ -314,7 +310,7 @@ function App() {
   const [lengths, learn] = saved("songLengths", {});
   const [homeList, setHomeList] = state(null); // a mix or shelf opened on Home
   const [homeArt, setHomeArt] = state("");
-  const [local, L] = state([]),
+  const [imported, L] = state([]),
     [ready, R] = state(false),
     [id, select] = saved("playing", 0),
     [manual, Q] = saved("queue", []),
@@ -329,7 +325,22 @@ function App() {
     [analog, A] = saved("analog", false),
     [vol, V] = saved("volume", 0.7),
     [taste, T] = saved("taste", {}),
-    [dial, D] = saved("dial", 45);
+    [dial, D] = saved("dial", 45),
+    [smart, setSmart] = saved("smart", {}), // smart playlists: name → rules
+    [plays, setPlays] = saved("plays", {}), // id → times played and when last
+    [edits, setEdits] = saved("edits", {}), // corrected details of local files
+    [gone, setGone] = saved("hiddenFiles", []), // folder songs removed from ARIA
+    [sorts, setSorts] = saved("sorts", {}),
+    [soundPrefs, setSoundPrefs] = saved("sound", { even: false, blend: 0, output: "" }),
+    [access, setAccess] = saved("access", { contrast: false, still: false, keys: true });
+  const folders = useFolders((message) => E(message));
+  const local = React.useMemo(() => {
+    const files = new Map([...imported, ...folders.songs.filter((a) => !gone.includes(a.id))].map((a) => [a.id, a]));
+    return [...files.values()].map((a) => (edits[a.id] ? { ...a, ...edits[a.id] } : a));
+  }, [imported, folders.songs, gone, edits]);
+  const [undo, setUndo] = state(null), [picked, setPicked] = state(null),
+    [listText, setListText] = state(""), [allRows, showAllRows] = state(false), [albumOpen, openAlbum] = state(null),
+    [moodSongs, setMoodSongs] = state({}), [moodList, setMoodList] = state(null);
   const [playing, S] = state(false),
     [time, U] = state(0),
     [page, G] = state("Home"),
@@ -362,7 +373,7 @@ function App() {
   const busy = useRef(false);
   busy.current = listening;
   // Reload after an update, but never while music plays or ARIA is listening.
-  useEffect(() => watchForUpdates(() => !player.paused || player.wanted || busy.current), []);
+  useEffect(() => watchForUpdates(() => !player.paused || player.wanted || busy.current || inUse()), []);
   const [mode, modeSet] = state("audio"),
     [library, saveLibrary] = saved("catalog", {}),
     [auto, setAuto] = saved("autoplay", true),
@@ -435,7 +446,14 @@ function App() {
             },
       ),
     ],
-    find = (i) => all.find((t) => t.id === i),
+    index,
+    find = (i) => {
+      if (!index) {
+        index = new Map();
+        for (const a of all) if (!index.has(a.id)) index.set(a.id, a);
+      }
+      return index.get(i);
+    },
     original = find(id) || idle,
     t = original.catalogArtist ? {...original,artist:original.catalogArtist} : original,
     duration = Number.isFinite(player.duration) && player.duration > 0
@@ -468,6 +486,7 @@ function App() {
     M("");
     document.querySelector("main").scrollTop = 0;
   }
+  useEffect(() => { setListText(""); setPicked(null); showAllRows(false); openAlbum(null); }, [page, query]);
   useEffect(() => {
     get("songs")
       .then((files) => L((files || []).map(hydrate)))
@@ -504,6 +523,7 @@ function App() {
   }, []);
   useEffect(() => {
     player.volume = vol * (listening ? voiceSettings(voiceConfig).listenVolume / 100 : 1);
+    deck.tailVolume(player.volume);
   }, [vol, listening, voiceConfig.listenVolume]);
   const searchDelay = useRef();
   const inFlight = useRef(null);
@@ -545,9 +565,9 @@ function App() {
       waiting.current=false;next();
     }
   },[suggestions,auto]);
-  function exclude(value){
+  function exclude(value,name){
     hide(prev=>[...new Set([...prev,value])]);M("");
-    E("Removed from recommendations. Reset in Radio.");
+    undoable("ARIA won't suggest "+name,()=>hide(prev=>prev.filter(x=>x!==value)));
   }
   function seek(n) {
     if (!player.src || !Number.isFinite(n)) return;
@@ -706,8 +726,48 @@ function App() {
     requestedSong.current = voiceRequest ? i : null;
     localStorage.position = 0;
     U(0);
+    counted.current = false;
+    if (!blending.current) deck.stopTail();
     start();
+    arriving.current = (blending.current || faded.current) && player.video ? soundPrefs.blend : 0;
+    if (arriving.current) player.fade = 0;
+    else if (faded.current) deck.fadeIn(soundPrefs.blend);
+    faded.current = false;
   }
+  const counted = useRef(true), blending = useRef(false), arriving = useRef(0), faded = useRef(false);
+  // What plays when this song ends.
+  function advance() {
+    if (!manual.length && !auto && !repeat) S(false);
+    else if (repeat === 1) play(id, manual);
+    else if (repeat === 2) play(queue[0] || id, [...queue.slice(1), id]);
+    else next();
+  }
+  function blend() {
+    const seconds = soundPrefs.blend, whole = player.duration, left = whole - player.currentTime;
+    if (arriving.current) {
+      const part = Math.min(1, player.currentTime / arriving.current);
+      player.fade = part;
+      if (part === 1) arriving.current = 0;
+    }
+    const follows = repeat !== 1 && (repeat === 2 ? queue[0] : manual.some((i) => i !== id && find(i)) || (auto && station[0]));
+    const ends = seconds && follows && whole > seconds * 4;
+    if (player.video) {
+      if (!arriving.current) player.fade = ends && left < seconds ? Math.max(0, left / seconds) : 1;
+      return;
+    }
+    if (!ends || blending.current) return;
+    if (left < seconds + 5) deck.prepareTail();
+    if (left > seconds || left < 0.5 || player.paused) return;
+    blending.current = true;
+    const from = player.src;
+    deck.handOver(left - 0.2).then(() => {
+      if (player.src !== from || player.paused) return deck.stopTail(); // paused or changed meanwhile
+      latest.current.advance();
+      if (!player.video) deck.fadeIn(left - 0.2);
+    }).catch(() => deck.stopTail()).finally(() => (blending.current = false));
+  }
+  const latest = useRef({});
+  latest.current = { advance };
   const preload=queue.length && playing && duration-time<25 ? find(queue[0])?.src : "";
   useEffect(()=>{
     if(!preload || !preload.startsWith("/api/audio/") || navigator.connection?.saveData)return;
@@ -723,6 +783,10 @@ function App() {
       return;
     }
     play(first, q.slice(1), undefined, false, null, 1);
+  }
+  function previous() {
+    if (time > 4 || !past.length) seek(0);
+    else play(past[0], [id, ...manual], undefined, false, null, -1);
   }
   function toggle() {
     if (t.legacy) return play(id, manual);
@@ -740,6 +804,11 @@ function App() {
       if(player.currentTime>3)retry.current=0;
       U(player.currentTime);
       localStorage.position = player.currentTime;
+      if (!counted.current && player.currentTime > Math.min(30, (duration > 1 ? duration : 60) / 2)) {
+        counted.current = true;
+        setPlays((prev) => Object.fromEntries([...Object.entries(prev).filter(([k]) => k !== String(id)).slice(-2999), [id, { n: (prev[id]?.n || 0) + 1, at: Date.now() }]]));
+      }
+      blend();
     };
     player.onerror = () => {
       S(false);
@@ -752,14 +821,7 @@ function App() {
     };
     player.onplay = () => {videoNotice("");askTap(false);S(true)};
     player.onpause = () => S(false);
-    player.onended = () =>
-      !manual.length && !auto && !repeat
-        ? S(false)
-        : repeat === 1
-          ? play(id, manual)
-          : repeat === 2
-            ? play(queue[0] || id, [...queue.slice(1), id])
-            : next();
+    player.onended = () => { if (!blending.current) { faded.current = soundPrefs.blend > 0; advance(); } };
     function key(e) {
       if (
         (e.key === "ArrowLeft" || e.key === "ArrowRight") &&
@@ -784,11 +846,23 @@ function App() {
           else if (analog) A(false);
           else if (col) { serial.current++; setCol(null); }
           else if (query) updateSearch("");
+          else if (picked) setPicked(null);
+          else if (albumOpen) openAlbum(null);
           else if (coverHome) setCoverHome(false);
           else setHomeList(null);
         }
       }
-      if (e.ctrlKey && e.key === "k") {
+      const typing = e.target.isContentEditable || e.target.matches?.("input:not([type=range],[type=checkbox]), textarea, select");
+      if (access.keys !== false && !typing && !e.ctrlKey && !e.altKey && !e.metaKey && !e.repeat && !document.querySelector(".shade")) {
+        const act = {
+          n: () => next(), p: () => previous(), q: () => setQueueTab(queueTab ? "" : "Up next"),
+          m: () => { if (vol) muted.current = vol; V(vol ? 0 : muted.current || 0.7); E(vol ? "Muted" : "Sound on"); },
+          l: () => { if (t.id) { heart(id).props.click(); E(likes.includes(id) ? "Removed from Liked Songs" : "Added to Liked Songs"); } },
+          "?": () => M({ sheet: "keys", title: "Keyboard shortcuts" }),
+        }[e.key.toLowerCase()];
+        if (act) { e.preventDefault(); return act(); }
+      }
+      if ((e.ctrlKey && e.key === "k") || (e.key === "/" && access.keys !== false && !typing && !document.querySelector(".shade"))) {
         e.preventDefault();
         M("");
         if (full) leaveArtwork();
@@ -815,27 +889,12 @@ function App() {
   async function upload(e) {
     try {
       let files = Array.from(e.target.files),
-        stored = (await get("songs")) || [],
-        { parseBlob } = await import("music-metadata");
+        stored = (await get("songs")) || [];
       for (let file of files) {
         let key = file.name + file.size;
         if (stored.some((s) => s.id === key)) continue;
         try {
-          let { common: c, format: f } = await parseBlob(file, {
-              duration: true,
-            }),
-            pic = c.picture?.[0];
-          stored.unshift({
-            file,
-            id: key,
-            title: c.title || file.name.replace(/\.[^.]+$/, ""),
-            artist: c.artist || "Unknown artist",
-            album: c.album,
-            isrc: c.isrc?.[0],
-            duration: f.duration,
-            quality: f.lossless ? "Lossless" : "Local",
-            art: pic && new Blob([pic.data], { type: pic.format }),
-          });
+          stored.unshift({ file, id: key, added: Date.now(), ...(await readTags(file)) });
         } catch {
           E("Could not read " + file.name);
         }
@@ -966,9 +1025,7 @@ function App() {
       <B
         icon={SkipBack}
         label="Previous"
-        click={() =>
-          time > 4 || !past.length ? seek(0) : play(past[0], [id, ...manual], undefined, false, null, -1)
-        }
+        click={previous}
       />
       <B
         cls="play"
@@ -1022,18 +1079,19 @@ function App() {
       <small>{fmt(a.duration)}</small>
     </>
   );
-  function rows(ids, stationStart = false, inline = false) {
-    return ids
-      .map(find)
-      .filter(Boolean)
-      .map((a, i, arr) => (
-        <div className={"row " + (id === a.id ? "current" : "")} key={i}>
+  function rows(ids, stationStart = false, inline = false, pick = null, limit = Infinity) {
+    const list = ids.map(find).filter(Boolean);
+    return list.slice(0, limit)
+      .map((a, i) => (
+        <div className={"row " + (id === a.id ? "current" : "") + (pick?.has(a.id) ? " picked" : "")} key={i}>
+          {pick && <input type="checkbox" className="pick" aria-label={"Select " + a.title} checked={pick.has(a.id)} onChange={() => togglePick(a.id)} />}
           <button
             className="track"
             onClick={() =>
+              pick ? togglePick(a.id) :
               play(
                 a.id,
-                stationStart ? [] : arr.slice(i + 1).map((x) => x.id),
+                stationStart ? [] : list.slice(i + 1).map((x) => x.id),
                 a,
                 !inline,
               )
@@ -1121,6 +1179,138 @@ function App() {
       </section>
     );
   }
+  // ---- library tools (library.mjs, LibraryTools.jsx, Sheets.jsx) ----
+  const mine = React.useMemo(() => [...new Set([...local.map((a) => a.id), ...likes, ...past, ...Object.values(lists).flat()])]
+    .map(find).filter((a) => a && !a.legacy), [local, likes, past, lists, library, pool]);
+  const smartIds = React.useMemo(() => Object.fromEntries(Object.entries(smart).map(([name, list]) =>
+    [name, smartSongs(list, mine, { likes, plays, moods: moodSongs }).map((a) => a.id)])), [smart, mine, likes, plays, moodSongs]);
+  if (!query && page in smart) ids = smartIds[page];
+  const tools = !query && page !== "Albums" && (libraryPages.includes(page) || page in lists || page in smart) && page !== "Library";
+  const listSize = ids.length;
+  if (tools) ids = sorted(matching(ids.map(find).filter(Boolean), listText), sorts[page], plays).map((a) => a.id);
+  const albums = page === "Albums" && !query ? albumsOf(mine) : [];
+  const albumShown = albumOpen && albums.find((a) => a.id === albumOpen);
+  const taken = (name) => name in lists || name in smart || name === "Trending" || nav.some((a) => a[1] === name) || libraryPages.includes(name);
+  const togglePick = (i) => setPicked((prev) => { const next = new Set(prev); if (!next.delete(i)) next.add(i); return next; });
+  const undoable = (text, run) => { E(""); setUndo({ text, run }); };
+  const countOf = (n) => n + (n === 1 ? " song" : " songs");
+
+  // Moods come from YouTube Music and are asked for again each day.
+  const askedMoods = useRef(new Set());
+  const loadMood = (name) => {
+    if (!name || askedMoods.current.has(name)) return;
+    askedMoods.current.add(name);
+    const show = (tracks) => { keep(tracks); setMoodSongs((prev) => ({ ...prev, [name]: tracks })); };
+    get("mood:" + name).catch(() => null).then((saved) => {
+      if (saved) show(saved.tracks);
+      if (saved && Date.now() - saved.at < 86400000) return;
+      return fetch("/api/mood?name=" + encodeURIComponent(name)).then((r) => (r.ok ? r.json() : [])).then((tracks) => {
+        if (tracks.length) { show(tracks); set("mood:" + name, { at: Date.now(), tracks }).catch(() => {}); }
+        else if (!saved) show([]);
+      });
+    }).catch(() => setMoodSongs((prev) => ({ [name]: [], ...prev })));
+  };
+  const loadMoods = () => { if (!moodList) fetch("/api/moods").then((r) => r.json()).then(setMoodList).catch(() => E("Moods are unavailable right now.")); };
+  useEffect(() => { Object.values(smart).flatMap(moodsIn).forEach(loadMood); }, [smart]);
+
+  // Songs taken out of ARIA. The files themselves are never touched.
+  async function removeLocal(keys) {
+    const out = new Set(keys), stored = (await get("songs")) || [], fromFolders = folders.songs.filter((a) => out.has(a.id)).map((a) => a.id);
+    const removed = stored.filter((a) => out.has(a.id));
+    try { if (removed.length) await set("songs", stored.filter((a) => !out.has(a.id))); }
+    catch { return E("ARIA couldn't change its saved songs."); }
+    L((prev) => prev.filter((a) => !out.has(a.id)));
+    setGone((prev) => [...new Set([...prev, ...fromFolders])]);
+    undoable("Removed " + countOf(keys.length) + " from ARIA", async () => {
+      setGone((prev) => prev.filter((i) => !fromFolders.includes(i)));
+      if (!removed.length) return;
+      const now = (await get("songs")) || [], all = [...removed, ...now.filter((a) => !out.has(a.id))];
+      await set("songs", all);
+      L(all.map(hydrate));
+    });
+  }
+  function removePicked() {
+    const out = [...picked], left = (list) => list.filter((i) => !picked.has(i));
+    setPicked(new Set());
+    if (page === "Local Files") return removeLocal(out);
+    if (page === "Liked Songs") { const was = likes; F(left(likes)); return undoable("Unliked " + countOf(out.length), () => F(was)); }
+    if (page === "Recently Played") { const was = past; H(left(past)); return undoable("Removed " + countOf(out.length) + " from history", () => H(was)); }
+    const was = lists[page], name = page;
+    P({ ...lists, [name]: left(was) });
+    undoable("Removed " + countOf(out.length) + " from " + name, () => P((prev) => ({ ...prev, [name]: was })));
+  }
+  function addPicked(where) {
+    const out = [...picked];
+    remember(out.map(find));
+    if (where === "+") return M({ sheet: "name", title: "New playlist", songs: out });
+    const name = where.slice(1);
+    P({ ...lists, [name]: [...new Set([...lists[name], ...out])] });
+    E("Added " + countOf(out.length) + " to " + name);
+    setPicked(new Set());
+  }
+  function deleteList(name) {
+    const isSmart = name in smart, was = isSmart ? smart[name] : lists[name];
+    const without = (all) => Object.fromEntries(Object.entries(all).filter(([k]) => k !== name));
+    (isSmart ? setSmart : P)(without);
+    go("Library");
+    undoable("Deleted " + name, () => (isSmart ? setSmart : P)((prev) => ({ ...prev, [name]: was })));
+  }
+  const editSongs = (songs) => M({ sheet: "details", title: "Edit details", songs });
+
+  // Why a song is suggested, in words.
+  const shelfOf = (a) => shelves.find((s) => s.tracks.some((x) => x.id === a.id))?.title;
+  const reasons = (a) => reasonsFor(a, { seed: t, pick: ranked.find((x) => x.a.id === a.id), likes, past, taste, find, recentQueries, shelf: shelfOf(a) });
+  const lessons = React.useMemo(() => (modal?.sheet === "taste" ? learned(taste, find) : null), [modal, taste]);
+  const teach = (keys, by) => T((prev) => nudge(prev, keys, by));
+
+  // Links to and from another device.
+  const site = /^(localhost|127\.|\[::1\])/.test(location.hostname) ? "https://aira-three-wheat.vercel.app" : location.origin;
+  useEffect(() => {
+    async function open() {
+      const link = readLink(location.hash);
+      if (!link) return;
+      history.replaceState(null, "", location.pathname + location.search);
+      E("Opening the link…");
+      const parts = [];
+      for (let i = 0; i < link.ids.length; i += 25) parts.push(link.ids.slice(i, i + 25));
+      const songs = (await Promise.all(parts.map((ids) => fetch("/api/youtube/songs?ids=" + ids.join(",")).then((r) => (r.ok ? r.json() : [])).catch(() => [])))).flat();
+      E("");
+      M({ sheet: "incoming", title: link.kind === "queue" ? "Continue listening?" : "Shared playlist", link, songs });
+    }
+    open();
+    window.addEventListener("hashchange", open);
+    return () => window.removeEventListener("hashchange", open);
+  }, []);
+  function acceptLink({ link, songs }) {
+    keep(songs); remember(songs); M("");
+    if (link.kind === "playlist") {
+      const name = link.name in lists || !taken(link.name) ? link.name : link.name + " (shared)";
+      P((prev) => ({ ...prev, [name]: [...new Set([...(prev[name] || []), ...songs.map((a) => a.id)])] }));
+      return go(name);
+    }
+    play(songs[0].id, songs.slice(1).map((a) => a.id), songs[0], true);
+    if (link.at > 5 && songs[0].video === link.ids[0]) seek(link.at);
+  }
+
+  // Sound: even loudness, output, and settings for people who need them.
+  const upNext = find(queue.find((i) => i !== id));
+  useEffect(() => {
+    if (!soundPrefs.even || !t.file) return deck.setLevel(0);
+    let on = true;
+    deck.gainFor(t).then((db) => on && deck.setLevel(db)).then(() => on && playing && deck.gainFor(upNext));
+    return () => { on = false; };
+  }, [t.id, soundPrefs.even, playing, upNext?.id]);
+  useEffect(() => {
+    deck.pickOutput(soundPrefs.output).catch(() => { deck.pickOutput(""); if (soundPrefs.output) E("Those speakers aren't available. Using the default output."); });
+  }, [soundPrefs.output, playing]);
+  useEffect(() => deck.equalize(eq), [eq]);
+  useEffect(() => {
+    for (const root of [document.documentElement, mini?.document?.documentElement]) {
+      root?.classList.toggle("more-contrast", !!access.contrast);
+      root?.classList.toggle("less-motion", !!access.still);
+    }
+  }, [access, mini]);
+
   const picks = [
     ...new Set([...likes, ...past, ...station]),
   ]
@@ -1349,7 +1539,7 @@ function App() {
   const progress=<SeekBar key={id} time={time} duration={t.id ? duration : 0} seek={seek}/>;
   const walkmanDeck = (expand) => (
     <Tactile track={t} cover={visibleArt} retry={retryArtwork} playing={playing}
-      time={time} duration={duration} analyser={analyser} controls={controls} seekBar={progress}
+      time={time} duration={duration} analyser={deck.analyser} controls={controls} seekBar={progress}
       volume={vol} setVolume={V} like={heart(id).props.click} liked={likes.includes(id)}
       position={t.id?played+1:0} total={played+(t.id?1:0)+queue.filter(i=>i!==id&&find(i)).length}
       seek={seek} next={next} clock={playbackClock} expand={expand}/>
@@ -1397,7 +1587,40 @@ function App() {
   const showGroup = name => category==="All" || category===name;
   const artistTracks = found?.top?.kind==="artist" ? online.filter(a=>a.artist?.toLowerCase().split(/, | & /).includes(found.top.name?.toLowerCase())) : [];
   const related = queueTab==="Related" ? station.filter(i=>i!==id && find(i)) : [];
+  const albumsShown = sortedAlbums(matching(albums.map(a=>({...a,title:a.name,album:a.songs.map(s=>s.title).join(" ")})), listText), sorts.Albums);
+  function sheet(m) {
+    const name = (i) => { const a = find(i); return a && { key: i, name: a.title, by: a.artist }; };
+    switch (m.sheet) {
+      case "smart": return <SmartForm key={m.name||"new"} name={m.name} start={smart[m.name]} taken={taken} moods={moodList} loadMoods={loadMoods} loadMood={loadMood}
+        count={list=>moodsIn(list).some(x=>!moodSongs[x]) ? null : smartSongs(list,mine,{likes,plays,moods:moodSongs}).length}
+        save={(to,list)=>{setSmart(prev=>({...Object.fromEntries(Object.entries(prev).filter(([k])=>k!==m.name)),[to]:list}));go(to)}}/>;
+      case "duplicates": return <Duplicates groups={duplicatesOf(local)} remove={removeLocal}/>;
+      case "details": return <EditDetails songs={m.songs} save={changes=>{
+          setEdits(prev=>({...prev,...Object.fromEntries(m.songs.map(a=>[a.id,{...prev[a.id],...changes}]))}));M("");setPicked(null);E("Details saved")}}
+        reset={m.songs.some(a=>edits[a.id]) && (()=>{setEdits(prev=>Object.fromEntries(Object.entries(prev).filter(([k])=>!m.songs.some(a=>a.id===k))));M("");E("Using the file's own details")})}/>;
+      case "taste": {
+        const change = (by) => (a) => teach(a.ids || [a.key], by);
+        return <Taste artists={lessons.artists} songs={lessons.songs.map(x=>({...name(x.id),value:x.value}))} dial={slider(dial,100,D,"Discovery",1)}
+          hidden={hidden.map(k=>String(k).startsWith("@") ? {key:k,name:k.slice(1).replace(/(^|\s)\S/g,c=>c.toUpperCase()),kind:"Artist"} : {key:k,name:find(k)?.title||"A song you removed",kind:find(k)?.artist||"Song"})}
+          searches={recentQueries} more={change(3)} less={change(-3)} forget={a=>T(forget(taste,a.ids||[a.key]))}
+          unhide={k=>hide(prev=>prev.filter(x=>x!==k))} clearSearches={()=>saveQueries([])}
+          reset={()=>{const was=[taste,hidden,recentQueries,dial];T({});hide([]);saveQueries([]);D(45);M("");undoable("ARIA forgot what it learned",()=>{T(was[0]);hide(was[1]);saveQueries(was[2]);D(was[3])})}}/>;
+      }
+      case "backup": return <Backup notify={E} read={readBackup}
+        make={()=>makeBackup({likes,lists,smart,history:past,taste,radioFeedback:hidden,followedArtists:following,plays,edits,catalog:library})}
+        restore={data=>{
+          const all=mergeBackup({likes,lists,smart,history:past,taste,radioFeedback:hidden,followedArtists:following,plays,edits,catalog:library},data);
+          saveLibrary(all.catalog);F(all.likes);P(all.lists);setSmart(all.smart);H(all.history);T(all.taste);hide(all.radioFeedback);follow(all.followedArtists);setPlays(all.plays);setEdits(all.edits);
+          go("Library");E("Your backup was added to this library");
+        }}/>;
+      case "share": return <ShareLink link={m.link} title={m.name} notify={E} note={"Open this link or scan the code to add these "+countOf(m.link.count)+" as a playlist. Opening a newer link later adds only what's new."+(m.link.left ? " "+countOf(m.link.left)+(m.link.left===1?" isn't":" aren't")+" included: links hold up to 100 YouTube Music songs." : "")}/>;
+      case "handoff": return <ShareLink link={m.link} notify={E} note={"Scan the code with your phone, or open the link on any device, to carry on with "+(t.embedded?"this song and ":"")+"your queue."}/>;
+      case "incoming": return <Incoming link={m.link} songs={m.songs} existing={m.link.kind==="playlist" && lists[m.link.name]} accept={()=>acceptLink(m)} close={()=>M("")}/>;
+      case "keys": return <Shortcuts on={access.keys!==false} setOn={keys=>setAccess({...access,keys})}/>;
+    }
+  }
   return (
+    <MotionConfig reducedMotion={access.still ? "always" : "user"}>
     <div
       data-theme="classic"
       className={
@@ -1439,6 +1662,7 @@ function App() {
               if (analog) return A(false);
               if (col) { serial.current++; return setCol(null); }
               if (query) return updateSearch("");
+              if (albumOpen) return openAlbum(null);
               if (coverHome) return setCoverHome(false);
               if (home && homeList) return setHomeList(null);
               G(back.at(-1) || "Home");
@@ -1450,7 +1674,7 @@ function App() {
           />}
           <nav className="main-nav" aria-label="Main">
             {nav.map(([Icon, name]) => {
-              const here = !query && (name === "Library" ? libraryPages.includes(page) || page in lists : page === name);
+              const here = !query && (name === "Library" ? libraryPages.includes(page) || page in lists || page in smart : page === name);
               return (
                 <button key={name} className={here ? "here" : ""} aria-current={here ? "page" : undefined} onClick={() => go(name)}>
                   <Icon />{name}
@@ -1538,6 +1762,7 @@ function App() {
                     <div className="queue-label">
                       <div><small>Coming up</small><h3>{upcoming.length} {upcoming.length===1?"track":"tracks"}</h3></div>
                       {(t.id || upcoming.length>0) ? <button className="save-queue" onClick={()=>M("Save queue")}><Plus/>Save queue</button>:null}
+                      {t.id ? <button className="save-queue" title="Continue on another device" onClick={()=>M({sheet:"handoff",title:"Continue on another device",link:queueLink(site,t,player.currentTime,queue.map(find))})}><Send/>Send</button>:null}
                     </div>
                     <button className="auto-switch" aria-pressed={auto} onClick={()=>{
                         
@@ -1608,7 +1833,7 @@ function App() {
               </div>
             </div>
           ) : home && !coverHome ? (
-            <Home songs={featured.map(a=>a.song)} personal={personal} shelves={shelves} status={shelfState}
+            <Home why={song=>reasons(song)[0]} songs={featured.map(a=>a.song)} personal={personal} shelves={shelves} status={shelfState}
               recent={[...new Set(past)].filter(i=>i!==id).map(find).filter(a=>a?.id)}
               liked={likes.length} following={following} trendingArtists={chartArtists}
               current={id} playing={playing} look={gallery} setLook={view} walkman={walkman} heart={heart}
@@ -1714,7 +1939,7 @@ function App() {
                 {["All","Songs","Artists","Albums","Playlists","Library"].map(name=>
                   <button key={name} aria-pressed={category===name} onClick={()=>setCategory(name)}>{name}</button>)}
               </div>}
-              {((!query && page === "Albums") ||
+              {((!query && page === "Albums" && !albumShown) ||
                 (query && !col && showGroup("Songs") && online.length > 0)) && (
                 <div className="tabs">
                   <button
@@ -1732,8 +1957,8 @@ function App() {
                 </div>
               )}
               {!query && page === "Library" ? (
-                <Library counts={{liked:likes.length,recent:new Set(past).size,local:local.length}} lists={lists}
-                  coverOf={i=>find(i)?.cover} go={go} create={()=>M("New playlist")} install={install}/>
+                <Library counts={{liked:likes.length,recent:new Set(past).size,local:local.length,albums:albumsOf(mine).length}} lists={lists} smart={smartIds}
+                  coverOf={i=>find(i)?.cover} go={go} create={()=>M("New playlist")} createSmart={()=>M({sheet:"smart",title:"New smart playlist"})} install={install}/>
               ) : !query && page === "Trending" ? (
                 <>
                   <p className="lede">
@@ -1744,15 +1969,14 @@ function App() {
                 </>
               ) : (
                 <>
-                  {!query && page === "Local Files" && (
-                    <button
-                      className="primary"
-                      onClick={() => input.current.click()}
-                    >
-                      <Import />
-                      Import music
-                    </button>
-                  )}
+                  {!query && page === "Local Files" && <>
+                    <div className="tool-row">
+                      <button className="primary" onClick={() => input.current.click()}><Import />Import music</button>
+                      {local.length > 1 && <button className="pill" onClick={() => M({sheet:"duplicates",title:"Duplicate songs"})}><Copy />Find duplicates</button>}
+                    </div>
+                    {canWatch && <Folders {...folders} hiddenCount={folders.songs.filter(a=>gone.includes(a.id)).length} showHidden={()=>setGone([])}
+                      add={async()=>{const f=await folders.add();if(f)E(f.count ? countOf(f.count)+" in "+f.name : "No songs found in "+f.name)}}/>}
+                  </>}
                   {!query && page === "Radio" && (
                     <>
                       <h3>Discovery dial</h3>
@@ -1764,10 +1988,11 @@ function App() {
                         Likes, early skips, repeats and listening time influence
                         your station.
                       </p>
+                      <button className="pill" onClick={()=>M({sheet:"taste",title:"What ARIA learned"})}><SlidersHorizontal/>See and change what ARIA learned</button>
                     </>
                   )}
-                  {ids.length > 0 && !query && (
-                    <button
+                  {!query && page!=="Albums" && (ids.length > 0 || page in lists || page in smart) && <div className="tool-row">
+                    {ids.length > 0 && <button
                       className="primary"
                       onClick={() => {
                         let q = page === "Radio" ? radio() : ids;
@@ -1776,10 +2001,24 @@ function App() {
                     >
                       <Play />
                       Play {page === "Radio" ? "station" : "all"}
-                    </button>
-                  )}
-                  {page==="Albums" && !query && !flags && !all.some(a=>!a.legacy && !a.audioId) &&
-                    <p className="empty-library">Import local files to browse albums, or switch to Album Flags for saved covers.</p>}
+                    </button>}
+                    {page in smart && <button className="pill" onClick={()=>M({sheet:"smart",title:"Edit smart playlist",name:page})}><Pencil/>Edit rules</button>}
+                    {(page in smart || page in lists) && <>
+                      {ids.length > 0 && <button className="pill" onClick={()=>M({sheet:"share",title:"Share playlist",name:page,link:listLink(site,page,ids.map(find))})}><Share2/>Share</button>}
+                      <button className="pill danger" onClick={()=>deleteList(page)}><Trash2/>Delete playlist</button>
+                    </>}
+                  </div>}
+                  {tools && listSize > 1 && <SongTools text={listText} setText={setListText} sort={sorts[page]||""} setSort={by=>setSorts({...sorts,[page]:by})}
+                    picking={picked} setPicking={on=>setPicked(on ? new Set() : null)} shown={ids.length} total={listSize}/>}
+                  {tools && picked && <PickBar count={picked.size} total={ids.length} all={()=>setPicked(new Set(ids))} none={()=>setPicked(new Set())} lists={Object.keys(lists)}
+                    queue={()=>{remember([...picked].map(find));Q([...new Set([...manual,...picked])]);E("Added "+countOf(picked.size)+" to the queue");setPicked(new Set())}}
+                    like={()=>{remember([...picked].map(find));F([...new Set([...picked,...likes])]);E("Added "+countOf(picked.size)+" to Liked Songs");setPicked(new Set())}}
+                    addTo={addPicked} edit={[...picked].every(i=>find(i)?.file) && (()=>editSongs([...picked].map(find)))}
+                    remove={page in smart ? null : removePicked} removeLabel={page==="Local Files" ? "Remove from ARIA" : page==="Liked Songs" ? "Unlike" : "Remove"}/>}
+                  {page==="Albums" && !query && !flags && albums.length>1 && !albumShown && <SongTools what="albums" text={listText} setText={setListText} sort={sorts.Albums||""} setSort={by=>setSorts({...sorts,Albums:by})}
+                    sorts={[["","Name"],["artist","Artist"],["songs","Most songs"]]} shown={albumsShown.length} total={albums.length}/>}
+                  {page==="Albums" && !query && !flags && !albums.length &&
+                    <p className="empty-library">Like songs, add them to playlists or import files, and their albums appear here.</p>}
                   {page === "Albums" && !query && flags ? (
                     <Flags
                       tracks={[
@@ -1795,35 +2034,22 @@ function App() {
                       play={playAlbum}
                     />
                   ) : page === "Albums" && !query ? (
-                    [
-                      ...new Set(
-                        all
-                          .filter((a) => !a.legacy && !a.audioId)
-                          .map((a) => a.album || "Unknown album"),
-                      ),
-                    ].map((name) => (
-                      <div key={name}>
-                        <h2>{name}</h2>
-                        {rows(
-                          all
-                            .filter((a) => !a.legacy && !a.audioId)
-                            .filter(
-                              (a) => (a.album || "Unknown album") === name,
-                            )
-                            .map((a) => a.id),
-                        )}
-                      </div>
-                    ))
+                    albumShown ? <AlbumPage album={albumShown} back={()=>openAlbum(null)} play={playList} find={()=>showResults(albumShown.name+" "+(albumShown.artist==="Various artists"?"":albumShown.artist))}>
+                      {rows(albumShown.songs.map(a=>a.id))}
+                    </AlbumPage>
+                    : <Albums albums={albumsShown} open={a=>{openAlbum(a.id);document.querySelector("main").scrollTop=0}} play={playList}/>
                   ) : (
-                    query && (col || category!=="All") ? null : rows(ids)
+                    query && (col || category!=="All") ? null : tools ? rows(ids, false, false, picked, allRows ? Infinity : 200) : rows(ids)
                   )}
-                  {!query && !ids.length && page!=="Albums" && (
+                  {tools && ids.length > 200 && !allRows && <button className="pill" onClick={()=>showAllRows(true)}>Show all {ids.length} songs</button>}
+                  {tools && listText && !ids.length && <p className="empty-library">Nothing here matches “{listText}”.</p>}
+                  {!query && !ids.length && !listText && page!=="Albums" && (
                     <p className="empty-library">{({
                       "Local Files":"Import songs from this device to play them here.",
                       "Recently Played":"Play a song to start your listening history.",
                       "Liked Songs":"Select the heart on a song to save it here.",
                       "Radio":"Play a song to start your personal station."
-                    })[page] || "Add songs from the track menu to build this playlist."}</p>
+                    })[page] || (page in smart ? (moodsIn(smart[page]).some(m=>!moodSongs[m]) ? "Getting songs from YouTube Music…" : "No songs fit these rules yet. Songs appear here as soon as they do.") : "Add songs from the track menu to build this playlist.")}</p>
                   )}
                   {query && !col && (category==="YouTube Music" || (category==="All" && !!found?.youtube?.length)) &&
                     <section className="video-results">
@@ -2034,32 +2260,27 @@ function App() {
       </MiniWalkman>}
       {modal && (
         <div className="shade" onClick={() => M("")}>
-          <div className="panel" key={modal.title || modal} data-page={typeof modal==="string"?modal:"Track"} role="dialog" aria-modal="true" aria-label={modal.title || modal} onClick={(e) => e.stopPropagation()}>
-            <div className="between">
+          <div className="panel" key={modal.title || modal} data-page={typeof modal==="string"?modal:modal.sheet?"Tool":"Track"} role="dialog" aria-modal="true" aria-label={modal.title || modal} onClick={(e) => e.stopPropagation()}>
+            {(typeof modal === "string" || modal.sheet) && <div className="between">
               <h2>{modal.title || modal}</h2>
               <B icon={X} label="Close" click={() => M("")} />
-            </div>
-            {modal === "New playlist" || modal === "Save queue" ? (
+            </div>}
+            {modal.sheet && modal.sheet !== "name" ? sheet(modal) : modal === "New playlist" || modal === "Save queue" || modal.sheet === "name" ? (
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
                   let name = e.target.elements.name.value.trim();
-                  if (
-                    !name ||
-                    name in lists ||
-                    name === "Trending" ||
-                    nav.some((a) => a[1] === name) || libraryPages.includes(name)
-                  )
-                    return E("Choose another name");
+                  if (!name || taken(name)) return E("Choose another name");
                   const saving = modal==="Save queue";
-                  const tracks = saving ? [id,...queue].filter(i=>i && find(i)) : [];
+                  const tracks = saving ? [id,...queue].filter(i=>i && find(i)) : modal.songs || [];
+                  if (modal.songs) { E("Added "+countOf(tracks.length)+" to "+name); setPicked(prev=>prev && new Set()); }
                   if (saving) {
                     remember(tracks.map(find));
                     E("Saved "+tracks.length+" tracks to "+name);
                   }
                   P({ ...lists, [name]: tracks });
                   M("");
-                  if (!saving) go(name);
+                  if (!saving && !modal.songs) go(name);
                 }}
               >
                 <input
@@ -2087,8 +2308,8 @@ function App() {
                       " → System output"}
                 </p>
                 <p>
-                  {t.embedded ? "Local EQ is unavailable for video playback." : ctx
-                    ? "Audio context · " + ctx.sampleRate + " Hz"
+                  {t.embedded ? "Local EQ is unavailable for video playback." : deck.ctx
+                    ? "Audio context · " + deck.ctx.sampleRate + " Hz"
                     : "Start playback to inspect sample rate"}
                 </p>
               </>
@@ -2105,6 +2326,7 @@ function App() {
                   </label>
                   <p>On this device only. It still appears when a song needs a tap to start.</p>
                 </section>
+                <PlaybackSettings prefs={soundPrefs} set={setSoundPrefs} notify={E}/>
                 <div className="pref-links">
                 {!onWindows() && install && <button onClick={install}>
                   <Import />
@@ -2115,11 +2337,22 @@ function App() {
                   <Folder />
                   Import audio files <ChevronRight/>
                 </button>
+                <button onClick={() => M({sheet:"backup",title:"Back up or restore"})}>
+                  <DatabaseBackup />
+                  Back up or restore your library <ChevronRight/>
+                </button>
+                <button onClick={() => M({sheet:"taste",title:"What ARIA learned"})}>
+                  <SlidersHorizontal />
+                  What ARIA learned about your taste <ChevronRight/>
+                </button>
                 <button onClick={() => M("Signal path")}>
                   <AudioLines />
                   Signal path <ChevronRight/>
                 </button>
                 </div>
+                <h3 className="pref-title">Accessibility</h3>
+                <AccessSettings prefs={access} set={setAccess}/>
+                <div className="pref-links"><button onClick={() => M({sheet:"keys",title:"Keyboard shortcuts"})}><Keyboard />Keyboard shortcuts <ChevronRight/></button></div>
                 <details className="pref-detail">
                 <summary>Local audio equalizer</summary>
                 {eq.map((g, i) => (
@@ -2129,8 +2362,6 @@ function App() {
                       g + 12,
                       24,
                       (n) => {
-                        sound();
-                        filters[i].gain.value = n - 12;
                         EQ(eq.map((v, j) => (i === j ? n - 12 : v)));
                       },
                       "EQ " + i,
@@ -2141,7 +2372,6 @@ function App() {
                 ))}
                 <button
                   onClick={() => {
-                    filters.forEach((f) => (f.gain.value = 0));
                     EQ(eq.map(() => 0));
                   }}
                 >
@@ -2187,52 +2417,16 @@ function App() {
                 )}
               </div>
             ) : (
-              <>
-                <button
-                  onClick={() => {
-                    remember([modal]);Q([modal.id,...manual.filter(i=>i!==modal.id)]);
-                    M("");
-                  }}
-                >
-                  Play next
-                </button>
-                <button
-                  onClick={() => {
-                    remember([modal]);Q([...manual.filter(i=>i!==modal.id),modal.id]);
-                    M("");
-                  }}
-                >
-                  Add to queue
-                </button>
-                <button onClick={()=>{setAuto(true);omit([]);M("");if(modal.id!==id)play(modal.id,[],modal,true);else setQueueTab("Up next")}}>Start radio</button>
-                <button onClick={()=>exclude(modal.id)}>Not interested</button>
-                <button onClick={()=>exclude(artistKey(modal))}>Don’t recommend {performer(modal)}</button>
-                <h3>Playlists</h3>
-                {Object.entries(lists).map(([name, v]) => (
-                  <button
-                    key={name}
-                    onClick={() => {
-                      remember([modal]);
-                      P({
-                        ...lists,
-                        [name]: v.includes(modal.id)
-                          ? v.filter((i) => i !== modal.id)
-                          : [...v, modal.id],
-                      });
-                      M("");
-                    }}
-                  >
-                    {v.includes(modal.id) ? <Check /> : <Plus />}
-                    {name}
-                  </button>
-                ))}
-                {Object.keys(lists).length === 0 && (
-                  <button onClick={() => M("New playlist")}>
-                    <Plus />
-                    New playlist
-                  </button>
-                )}
-              </>
+              <SongMenu song={find(modal.id)||modal} close={()=>M("")} liked={likes.includes(modal.id)} lists={lists} coverOf={i=>find(i)?.cover} reasons={reasons(modal)}
+                like={()=>{remember([modal]);F(prev=>prev.includes(modal.id) ? prev.filter(i=>i!==modal.id) : [modal.id,...prev])}}
+                playNext={()=>{remember([modal]);Q([modal.id,...manual.filter(i=>i!==modal.id)]);M("");E(modal.title+" plays next")}}
+                addToQueue={()=>{remember([modal]);Q([...manual.filter(i=>i!==modal.id),modal.id]);M("");E("Added "+modal.title+" to the queue")}}
+                startRadio={()=>{setAuto(true);omit([]);M("");if(modal.id!==id)play(modal.id,[],modal,true);else setQueueTab("Up next")}}
+                showArtist={()=>showResults(performer(modal))} edit={modal.file && (()=>editSongs([modal]))}
+                toggleIn={name=>{remember([modal]);P(prev=>({...prev,[name]:prev[name].includes(modal.id) ? prev[name].filter(i=>i!==modal.id) : [...prev[name],modal.id]}))}}
+                newList={()=>{remember([modal]);M({sheet:"name",title:"New playlist",songs:[modal.id]})}}
+                more={()=>{teach([modal.id],3);M("");E("ARIA will play this more")}} less={()=>{teach([modal.id],-3);M("");E("ARIA will play this less")}}
+                hideSong={()=>exclude(modal.id,modal.title)} hideArtist={()=>exclude(artistKey(modal),performer(modal))}/>
             )}
           </div>
         </div>
@@ -2240,8 +2434,9 @@ function App() {
       {newVersion && <div className="update-pill" role="status">A new version of ARIA is ready
         <button onClick={()=>location.reload()}>Update</button></div>}
       {desktopUpdate && !newVersion && <UpdatePill state={desktopUpdate}/>}
-      {error && <div className="toast" role="status">{error}</div>}
+      {undo && !error ? <UndoToast undo={undo} done={()=>setUndo(null)}/> : error && <div className="toast" role="status">{error}</div>}
     </div>
+    </MotionConfig>
   );
 }
 import { boot } from "./address";
