@@ -1,5 +1,6 @@
 import {mixes,searchTerm,stationFor,performer,blocked,artistKey} from "./radio.mjs";
 import { matchRecording } from "./speech.mjs";
+import { decide, fits } from "./voice/request.mjs";
 import Flag from "./Flag";
 import {
   artists,
@@ -1527,6 +1528,31 @@ function App() {
           speak: true,
           after: () =>
             play(list[pick].id, [], list[pick]),
+        };
+      }
+      case "heard": {
+        // From the search microphone: look up the likeliest transcripts together and play what they lead to.
+        const own = c.wanted.map((w) => matchRecording(w.name, local)).find(Boolean);
+        if (own) return { text: "Playing " + own.title, start: () => play(own.id, [], own) };
+        const found = [];
+        const picked = await new Promise((done) => {
+          let left = c.wanted.length;
+          for (const w of c.wanted) audioTracks(w.name, null, AbortSignal.timeout(8000)).catch(() => []).then((songs) => {
+            found.push({ ...w, songs: songs.filter((a) => a?.src) });
+            const best = decide(found);
+            // Sure early only when that song explains what every language heard.
+            if (!--left || (best?.times > 1 && c.wanted.every((x) => fits(x.name, best.song) > 0.7))) done(best);
+          });
+        });
+        if (n !== request.current) return "";
+        const name = (picked && c.wanted.find((w) => fits(w.name, picked.song) > 0.85) || picked || c.wanted[0]).name; // English or Hindi letters when they fit
+        if (!picked) return { text: "No songs found for " + name, start: () => showResults(name) };
+        // A scrap such as "So" that one language heard is too little to play on.
+        if (picked.times < 2 && picked.name.length < 4) return { text: "Here's what I found for " + name, start: () => showResults(name) };
+        keep(picked.songs);
+        return {
+          text: "Playing " + (picked.artist ? "songs by " + performer(picked.song) : picked.song.title),
+          start: () => { showResults(name); play(picked.song.id, picked.songs.filter((a) => a.id !== picked.song.id).map((a) => a.id), picked.song); },
         };
       }
       case "unclear":

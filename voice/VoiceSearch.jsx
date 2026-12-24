@@ -1,12 +1,13 @@
-// The search microphone, like YouTube's: say a song, artist or album to
-// search for it. It also understands playback commands ("pause", "next",
+// The search microphone, like YouTube's, but it also plays what it finds: say a
+// song or an artist in any Indian language (request.mjs). It also understands playback commands ("pause", "next",
 // "volume kam karo", "play Kesariya"), which run instead of a search.
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Mic, Search, X } from "lucide-react";
-import { LANGUAGES, normalizeConfig } from "./config.mjs";
+import { normalizeConfig, SPOKEN } from "./config.mjs";
 import { openMicrophone, rms, VoiceError } from "./mic.js";
-import { hear } from "./recognize.js";
+import { hear, hearOnPhone, oneLanguageOnly } from "./recognize.js";
+import { candidates, control } from "./request.mjs";
 import { commandFrom } from "./understand.mjs";
 
 const REMOTE_ERRORS = {
@@ -16,8 +17,27 @@ const REMOTE_ERRORS = {
   "audio-capture": "No microphone found.",
 };
 
+/** The best transcript in each language. */
+const perLanguage = (alternatives) => [...new Map([...alternatives].reverse().map((a) => [a.lang || "en-IN", { ...a, lang: a.lang || "en-IN" }])).values()].reverse();
+
+/** What to do with what was heard: a command, a song to find, or null. */
+export function decideRequest(alternatives, titles) {
+  const heard = perLanguage(alternatives), main = heard.filter((h) => h.lang === "en-IN" || h.lang === "hi-IN");
+  const command = commandFrom(alternatives.filter((a) => !a.lang || /^(en|hi|pa|mr)-/.test(a.lang)), titles);
+  if (command && !["play", "resume", "playSomething"].includes(command.type)) return command;
+  const other = heard.map((h) => control(h.text)).find(Boolean);
+  if (other) return other;
+  // One language only (a phone): its other guesses are worth looking up too.
+  const wanted = candidates(heard.length > 1 ? heard : alternatives.map((a) => ({ ...a, lang: heard[0].lang })));
+  // "Gaana bajao" names no song.
+  if (command && command.type !== "play" && !wanted.some((w) => !main.length || main.some((m) => m.lang === w.lang))) return command;
+  if (wanted.length) return { type: "heard", wanted };
+  return heard.length ? { type: "playSomething" } : null;
+}
+
 export default function VoiceSearch({ config, close, search, duck, perform, titles = [], remote }) {
   const cfg = normalizeConfig(config);
+  const phone = !remote && oneLanguageOnly();
   const [status, setStatus] = useState("Starting microphone…");
   const [heard, setHeard] = useState("");
   const [error, setError] = useState("");
@@ -39,18 +59,22 @@ export default function VoiceSearch({ config, close, search, duck, perform, titl
           // ARIA for Windows: a small browser window listens (desktop/voice.cjs).
           callbacks.current.duck(true);
           setStatus("Speak in the small window…");
-          const answer = await remote.listen((LANGUAGES[cfg.language] || LANGUAGES.auto).browser);
+          const answer = await remote.listen(SPOKEN);
           if (abort.signal.aborted) return;
           if (answer.error === "aborted") return callbacks.current.close();
           if (answer.error && answer.error !== "no-speech") return setError(REMOTE_ERRORS[answer.error] || "Voice search is unavailable right now.");
           alternatives = answer.alternatives || [];
+        } else if (phone) {
+          callbacks.current.duck(true);
+          setStatus("Listening…");
+          ({ alternatives } = await hearOnPhone({ signal: abort.signal, onInterim: setHeard }));
         } else {
         mic = await openMicrophone({ deviceId: cfg.mic, noiseSuppression: cfg.noiseSuppression, sensitivity: cfg.sensitivity });
         if (abort.signal.aborted) return;
         mic.subscribe((frame) => pulse.current?.style.setProperty("--level", String(Math.min(1, rms(frame) * 18))));
         callbacks.current.duck(true);
         setStatus("Listening…");
-        ({ alternatives } = await hear({ mic, language: cfg.language, signal: abort.signal, onInterim: setHeard }));
+        ({ alternatives } = await hear({ mic, langs: SPOKEN, language: cfg.language, signal: abort.signal, onInterim: setHeard }));
         }
         if (abort.signal.aborted) return;
         const text = alternatives[0]?.text.replace(/[.!?।]+$/u, "").trim();
@@ -58,9 +82,17 @@ export default function VoiceSearch({ config, close, search, duck, perform, titl
           setError("Didn't catch that. Try again.");
           return;
         }
-        const command = callbacks.current.perform && commandFrom(alternatives, callbacks.current.titles);
+        const request = decideRequest(alternatives, callbacks.current.titles);
+        if (request?.type === "heard") {
+          mic?.close();
+          setHeard("");
+          setStatus(`Finding “${request.wanted[0].name}”…`);
+          await callbacks.current.perform({ ...request, signal: abort.signal });
+          if (!abort.signal.aborted) callbacks.current.close();
+          return;
+        }
         callbacks.current.close();
-        if (command) callbacks.current.perform(command);
+        if (request) callbacks.current.perform(request);
         else callbacks.current.search(text);
       } catch (e) {
         if (!abort.signal.aborted) setError(e instanceof VoiceError ? e.message : "Voice search is unavailable right now.");
@@ -90,7 +122,7 @@ export default function VoiceSearch({ config, close, search, duck, perform, titl
           </button>
         </div>
         <h2 role="status">{error || heard || status}</h2>
-        <p>Say a song, artist or album, or “pause”, “next”, “play Kesariya”</p>
+        <p>Say a song or singer in any Indian language and ARIA plays it</p>
         <span className="search-pulse" ref={pulse}>
           <Mic size={34} />
         </span>

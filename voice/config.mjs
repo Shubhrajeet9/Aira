@@ -18,6 +18,12 @@ export const LANGUAGES = {
   mr: { label: "Marathi · मराठी", browser: ["mr-IN", "en-IN"], whisper: "mr", example: "हे ARIA, झिंगाट वाजव" },
 };
 
+// The search microphone listens in all of these at the same time, English and Hindi
+// first. A phone's browser can only listen in one: Indian English, which writes song
+// names from every language as they sound. Google's free recognizer has no Odia,
+// Assamese or Bhojpuri; English and Hindi hear those.
+export const SPOKEN = ["en-IN", "hi-IN", "mr-IN", "pa-IN", "ta-IN", "te-IN", "kn-IN", "ml-IN", "bn-IN", "gu-IN", "ur-IN"];
+
 /** The main locale for a language: used for spoken replies. */
 export const mainLocale = (language) => (LANGUAGES[language] || LANGUAGES.auto).browser[0];
 

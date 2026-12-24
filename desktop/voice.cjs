@@ -25,7 +25,7 @@ const page = (langs) => `<!doctype html><html lang="en"><meta charset="utf-8"><t
 i{width:84px;height:84px;border-radius:50%;background:#e8304f;display:grid;place-items:center;animation:p 1.4s infinite}svg{width:36px}h1{font-size:21px;margin:6px 20px 0}p{margin:0 24px;color:#ffffffb8}
 @keyframes p{50%{box-shadow:0 0 0 16px #e8304f33}}@media(prefers-reduced-motion:reduce){i{animation:none}}</style>
 <i><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg></i>
-<h1 id="t" role="status">Listening…</h1><p id="n">Say a song, artist or album, or “pause”, “next”</p>
+<h1 id="t" role="status">Listening…</h1><p id="n">Say a song or singer in any Indian language</p>
 <script>
 const langs=${JSON.stringify(langs)},T=document.getElementById("t"),R=window.SpeechRecognition||window.webkitSpeechRecognition;
 let sent=false,settle;
@@ -37,12 +37,12 @@ for(const s of all){
   Object.assign(s.rec,{lang:s.lang,continuous:true,interimResults:true,maxAlternatives:5});
   s.rec.onresult=e=>{s.finals=[];s.now="";for(const r of e.results){const alts=Array.from(r,a=>({text:a.transcript.trim(),confidence:a.confidence})).filter(a=>a.text);if(alts.length)r.isFinal?s.finals.push(alts):s.now=alts[0].text}
     T.textContent=(all.find(x=>x.finals.length||x.now)===s?[...s.finals.map(f=>f[0].text),s.now].join(" "):T.textContent)||"Listening…";
-    const heard=all.filter(x=>x.finals.length||x.now);clearTimeout(settle);
-    settle=setTimeout(()=>send(result()),heard.every(x=>x.finals.length&&!x.now)?250:1100)};
+    const heard=all.slice(0,2).filter(x=>x.finals.length||x.now);clearTimeout(settle);
+    settle=setTimeout(()=>send(result()),heard.length&&heard.every(x=>x.finals.length&&!x.now)?400:1100)};
   s.rec.onerror=e=>{s.error=e.error;if(e.error==="not-allowed")T.textContent="Allow the microphone to talk to ARIA"};
   s.rec.onend=()=>{s.ended=true;if(all.every(x=>x.ended)){const r=result();send(r.alternatives.length?r:{error:all[0].error||"no-speech"})}};
 }
-// Both languages hear the same microphone. Chrome takes it as a track; others open it themselves.
+// Every language hears the same microphone. Chrome takes it as a track; others open it themselves.
 if(R)navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}}).then(stream=>{
   const track=stream.getAudioTracks()[0];
   for(const s of all)try{s.rec.start(track)}catch{try{s.rec.start()}catch{s.ended=true}}
@@ -55,7 +55,7 @@ let current = null;
 /** Listens once. Resolves to { alternatives } or { error }; never rejects. */
 function listen({ langs, at, open = openWindow, port = PORT, wait = 45000 }) {
   current?.({ error: "aborted" });
-  langs = (Array.isArray(langs) ? langs : []).filter((l) => LANGS.test(l)).slice(0, 2);
+  langs = (Array.isArray(langs) ? langs : []).filter((l) => LANGS.test(l)).slice(0, 12);
   if (!langs.length) langs = ["en-IN", "hi-IN"];
   return new Promise((resolve) => {
     const key = "/" + crypto.randomBytes(16).toString("hex") + "/";
@@ -74,13 +74,13 @@ function listen({ langs, at, open = openWindow, port = PORT, wait = 45000 }) {
       if (req.method === "GET" && req.url === key) return res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" }).end(page(langs));
       if (req.method !== "POST" || req.url !== key + "heard") return res.writeHead(404).end();
       let body = "";
-      req.on("data", (d) => { body += d; if (body.length > 20000) req.destroy(); });
+      req.on("data", (d) => { body += d; if (body.length > 60000) req.destroy(); });
       req.on("end", () => {
         res.end();
         try {
           const { alternatives, error } = JSON.parse(body);
           done(Array.isArray(alternatives) && alternatives.length
-            ? { alternatives: alternatives.slice(0, 12).map((a) => ({ text: String(a.text).slice(0, 300), confidence: Number(a.confidence) || 0, lang: String(a.lang) })) }
+            ? { alternatives: alternatives.slice(0, 60).map((a) => ({ text: String(a.text).slice(0, 300), confidence: Number(a.confidence) || 0, lang: String(a.lang) })) }
             : { error: String(error || "no-speech") });
         } catch { done({ error: "no-speech" }); }
       });

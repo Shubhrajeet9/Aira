@@ -29,6 +29,7 @@ const PAUSE_MS = 800;
 const PAUSE_INCOMPLETE_MS = 2000; // "play Perfect by …": wait for the rest
 const FINAL_WAIT_MS = 700; // after stop(), Google sends its final text in ~0.1 s
 const FINAL_GRACE_MS = 150; // languages finalise within ~20 ms of each other
+const MANY_GRACE_MS = 400; // with many languages at once, the last ones need a little longer
 
 /**
  * Listen once with the browser recognizer, in one or more languages at the
@@ -53,7 +54,7 @@ function listenInBrowser({ langs, track, signal, onInterim, firstSpeechMs = 7000
         return s.finals.at(-1).map((a) => ({ text: join(prefix, a.text, tail), confidence: a.confidence }));
       }
       // Google hadn't finalised yet: its latest words are nearly always right.
-      return s.interim ? [{ text: s.interim.text, confidence: Math.max(0.5, s.interim.confidence || 0) }] : [];
+      return s.interim ? [{ text: s.interim.text, confidence: Math.max(0.5, s.interim.confidence || 0), final: false }] : [];
     };
 
     const finish = () => {
@@ -88,7 +89,7 @@ function listenInBrowser({ langs, track, signal, onInterim, firstSpeechMs = 7000
     signal.addEventListener("abort", onAbort);
 
     const primaryText = () => {
-      for (const s of sessions) {
+      for (const s of sessions.slice(0, 2)) {
         const text = joinSpeechParts([...s.finals.map((a) => a[0].text), s.interim?.text].filter(Boolean));
         if (text) return text;
       }
@@ -122,9 +123,10 @@ function listenInBrowser({ langs, track, signal, onInterim, firstSpeechMs = 7000
         // Google marks a result final when it detects the end of speech. Once
         // every recognizer that heard something has done so, answer at once
         // (a short grace lets the other language's final arrive).
-        const heard = sessions.filter((x) => x.finals.length || x.interim);
+        // Of many languages, some never finalise: English and Hindi, the first two, decide.
+        const heard = sessions.slice(0, 2).filter((x) => x.finals.length || x.interim);
         const allFinal = heard.length && heard.every((x) => x.finals.length && !x.interim);
-        if (allFinal && !isIncomplete(said)) settle = setTimeout(finish, FINAL_GRACE_MS);
+        if (allFinal && !isIncomplete(said)) settle = setTimeout(finish, sessions.length > 2 ? MANY_GRACE_MS : FINAL_GRACE_MS);
         else settle = setTimeout(wrapUp, isIncomplete(said) ? PAUSE_INCOMPLETE_MS : PAUSE_MS);
       };
       rec.onerror = (event) => {
@@ -226,18 +228,32 @@ export async function transcribeOnServer(audio, profile, signal) {
   return text.trim();
 }
 
+/** Phones: one recognizer at a time, and it needs the microphone to itself. */
+export const oneLanguageOnly = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
+/** Hear one request on a phone, with no recording and so no Whisper backup. */
+export async function hearOnPhone({ signal, onInterim }) {
+  if (!BrowserRecognition) throw new VoiceError("unsupported", "Voice search isn't available in this browser. Open ARIA in Chrome.");
+  const { results, error } = await listenInBrowser({ langs: ["en-IN"], signal, onInterim });
+  if (error === "not-allowed") throw new VoiceError("permission", "Allow the microphone for ARIA in your browser, then try again.");
+  if (error === "network") throw new VoiceError("network", "Voice search needs the internet.");
+  if (error && error !== "aborted") throw new VoiceError("unsupported", "Voice search isn't available here. Open ARIA in Chrome.");
+  return { alternatives: results.flatMap((r) => r.alternatives.map((a) => ({ ...a, confidence: a.confidence || 0.5, lang: r.lang }))), engine: "browser" }; // Android often reports 0
+}
+
 /**
  * Hear one request.
  * @param {object} o
+ * @param {string[]} [o.langs] listen in these instead of the ones for `language`
  * @param {(alternatives: Array<{text:string,confidence?:number}>) => boolean} o.accept
  *   whether a browser result is good enough; otherwise the Whisper backup runs
  * @returns {Promise<{alternatives: Array<{text:string,confidence?:number}>, engine: string}>}
  */
-export async function hear({ mic, language, signal, onInterim, lead = [], accept = (alts) => alts.length > 0 }) {
+export async function hear({ mic, language, langs, signal, onInterim, lead = [], accept = (alts) => alts.length > 0 }) {
   const lang = LANGUAGES[language] || LANGUAGES.auto;
   if (browserRecognitionAvailable()) {
     const stopRecording = record(mic, lead);
-    const result = await listenInBrowser({ langs: lang.browser, track: mic.track, signal, onInterim });
+    const result = await listenInBrowser({ langs: langs || lang.browser, track: mic.track, signal, onInterim });
     const audio = stopRecording();
     if (signal.aborted) return { alternatives: [], engine: "browser" };
     // Every language's alternatives, the preferred language first.

@@ -13,6 +13,7 @@ const HUD_CLASS = { done: "done", standby: "standby", listening: "listening", th
 const performer = (command, notify) => async (cmd) => {
   try {
     const out = normalizeReply(await command(cmd));
+    if (cmd.signal?.aborted) return; // closed while it was looking
     out.start?.();
     if (out.text) notify(out.text);
     out.after?.();
