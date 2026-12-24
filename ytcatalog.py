@@ -19,6 +19,7 @@ import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from difflib import get_close_matches
 
 import requests
 from fastapi import APIRouter, HTTPException
@@ -136,16 +137,64 @@ def clean(q):
 
 # ---- search ---------------------------------------------------------------
 
+EXTRA = re.compile(r"\b(reaction|cover|karaoke|status|making|lo-?fi|remix|mashup|dance|slowed|reverb|"
+                   r"instrumental|ringtone|lyrics?|lyrical|8d|tutorial|review|trailer|teaser|shorts?)\b", re.I)
+
+
+def words(text):
+    return [w for w in re.split(r"[\s|,.\-–—_&()\[\]\"'“”’:/#!?+]+", text.casefold()) if w]
+
+
+def label(item):
+    return " ".join([item.get("title") or "", *(a.get("name") or "" for a in item.get("artists") or [])])
+
+
+def matches(q, item):
+    """Every word asked for is in the title or artists, give or take a spelling."""
+    there = words(label(item))
+    return all(get_close_matches(w, there, 1, 0.8) for w in words(q))
+
+
+def views(item):
+    found = re.match(r"([\d.]+)\s*([KMB]?)", str(item.get("views") or ""))
+    return float(found[1]) * {"": 1, "K": 1e3, "M": 1e6, "B": 1e9}[found[2]] if found else 0
+
+
+def same(video, track):
+    """The music video of a song that is already listed."""
+    there = set(words(label(video)))
+    title = set(words(re.sub(r"\(.*|\[.*", "", track.get("title") or "")))
+    singers = [set(words(a.get("name") or "")) for a in track.get("artists") or []]
+    return bool(title) and title <= there and any(s and s <= there for s in singers)
+
+
+def with_videos(q, tracks, clips):
+    """Some originals (Coke Studio, unreleased and live songs) are on YouTube Music
+    only as videos. Put such an original first, and other matches after the songs."""
+    clips = [c for c in clips if matches(q, c) and not any(same(c, t) for t in tracks)]
+    best = max((c for c in clips if not EXTRA.search(label(c)) or EXTRA.search(q)), key=views, default=None)
+    if best and tracks:
+        first = tracks[0]
+        # A song that fits the words loses its place only to a far better known one.
+        need = 10 * (views(first) or float("inf")) if matches(q, first) else max(1e6, views(first))
+        if views(best) < need:
+            best = None
+    return ([best] if best else []) + tracks + [c for c in clips if c is not best][:6]
+
+
 def find_songs(q, limit=30):
     q = clean(q)
     if not q:
         return []
 
     def run():
-        found = songs(api().search(q, filter="songs", limit=limit))
-        if len(found) < 6:  # unreleased tracks, covers, live: only as videos
-            found += [s for s in songs(api().search(q, filter="videos", limit=12)) if s not in found]
-        return found
+        with ThreadPoolExecutor(2) as pool:
+            clips = pool.submit(guarded, lambda: api().search(q, filter="videos", limit=12), [])
+            tracks = api().search(q, filter="songs", limit=limit)
+            if sum(not t.get("artists") for t in tracks) * 2 > len(tracks):
+                tracks = api().search(q, filter="songs", limit=limit)  # now and then the singers are left out
+            clips = clips.result()
+        return songs(with_videos(q, tracks, clips))
 
     return cached("songs:" + q.casefold(), 1800, lambda: guarded(run, []))
 
