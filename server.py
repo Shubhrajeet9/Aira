@@ -320,7 +320,7 @@ PORT = int(os.environ.get('ARIA_PORT', '5187'))
 
 # From Google Cloud: lets listeners bring in their YouTube likes (google.js).
 # It's a public name, not a secret. Without one, ARIA doesn't offer the sign-in.
-GOOGLE_CLIENT = os.environ.get('GOOGLE_CLIENT_ID', '').strip()
+GOOGLE_CLIENT = os.environ.get('GOOGLE_CLIENT_ID', '1077380982635-negprftc82etjosqqlcovdo0k64b9tdm.apps.googleusercontent.com').strip()
 
 
 @app.get('/api/google')
