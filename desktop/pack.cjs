@@ -26,7 +26,7 @@ fs.renameSync(path.join(out, "electron.exe"), exe);
 fs.rmSync(path.join(out, "resources", "default_app.asar"), { force: true });
 const app = path.join(out, "resources", "app");
 fs.mkdirSync(app, { recursive: true });
-for (const file of ["main.cjs", "preload.cjs", "offline.html", "icon.ico", "setup.cjs", "setup-preload.cjs", "setup.html", "update.cjs"]) fs.copyFileSync(here(file), path.join(app, file));
+for (const file of ["main.cjs", "preload.cjs", "voice.cjs", "offline.html", "icon.ico", "setup.cjs", "setup-preload.cjs", "setup.html", "update.cjs"]) fs.copyFileSync(here(file), path.join(app, file));
 const { name, productName, version, main } = require("./package.json");
 fs.writeFileSync(path.join(app, "package.json"), JSON.stringify({ name, productName, version, main }));
 

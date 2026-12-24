@@ -3,6 +3,8 @@ const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("ariaDesktop", {
   bar: true, // the page is its own title bar (shell.css)
   folders: () => ipcRenderer.send("aria:folders"), // open the music folders again after a restart
+  listen: (langs) => ipcRenderer.invoke("aria:listen", langs), // one spoken request (voice.cjs)
+  stopListening: () => ipcRenderer.send("aria:listen-stop"),
   open: () => ipcRenderer.send("aria:open"),
   resize: (phase) => ipcRenderer.send("aria:resize", phase),
   retry: () => ipcRenderer.send("aria:retry"),

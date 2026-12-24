@@ -116,6 +116,14 @@ ipcMain.on("aria:open", (event) => {
 });
 // Reading a folder again needs a click, unless the program itself asks.
 ipcMain.on("aria:folders", (event) => { if (ours(event)) main?.webContents.executeJavaScript("window.openMusicFolders?.()", true).catch(() => {}); });
+const voice = require("./voice.cjs");
+ipcMain.handle("aria:listen", (event, langs) => {
+  if (!ours(event) || !main || main.isDestroyed()) return { error: "aborted" };
+  const b = main.getBounds(); // the listening window opens over the middle of ARIA
+  return voice.listen({ langs, at: { x: Math.round(b.x + b.width / 2 - 200), y: Math.round(b.y + b.height / 2 - 165) } })
+    .finally(() => { if (main && !main.isDestroyed() && main.isVisible()) main.focus(); });
+});
+ipcMain.on("aria:listen-stop", (event) => { if (ours(event)) voice.stop(); });
 ipcMain.on("aria:retry", () => main?.loadURL(home));
 const update = require("./update.cjs")((state) => { if (main && !main.isDestroyed()) main.webContents.send("aria:update", state); }, () => app.quit());
 ipcMain.on("aria:update", (event, ask) => { if (ours(event) && ["state", "check", "start"].includes(ask)) update[ask](); });

@@ -128,34 +128,12 @@ export function smartSongs(list, songs, { likes = [], plays = {}, moods = {}, no
   return sorted(out, list.sort, plays).slice(0, Number(list.limit) || 50);
 }
 
-// ---- what ARIA learned ----
+// ---- why a song is suggested ----
 
-/** Turns the raw listening scores into artists and songs a person can check. */
-export function learned(taste, find) {
-  const songs = [], artists = new Map();
-  for (const [id, value] of Object.entries(taste)) {
-    if (/h[0-3]$/.test(id) && id.slice(0, -2) in taste) continue; // the same song by time of day
-    const a = find(id);
-    if (!a?.title || Math.abs(value) < 0.5) continue;
-    songs.push({ id, song: a, value });
-    const key = artistKey(a), was = artists.get(key) || { key, name: performer(a), value: 0, ids: [] };
-    was.value += value; was.ids.push(id);
-    artists.set(key, was);
-  }
-  const strongest = (a, b) => Math.abs(b.value) - Math.abs(a.value);
-  return { songs: songs.sort(strongest), artists: [...artists.values()].filter((a) => a.name && a.name !== "Unknown artist").sort(strongest) };
-}
-/** Forget what was learned from these songs, at every time of day. */
-export function forget(taste, ids) {
-  const gone = new Set(ids.flatMap((id) => [String(id), ...[0, 1, 2, 3].map((h) => id + "h" + h)]));
-  return Object.fromEntries(Object.entries(taste).filter(([k]) => !gone.has(k)));
-}
-export const nudge = (taste, ids, by) => ({ ...taste, ...Object.fromEntries(ids.map((id) => [id, (taste[id] || 0) + by])) });
-
-/** Why ARIA suggests a song, strongest reason first. */
-export function reasonsFor(a, { seed, pick, likes, past, taste, find, recentQueries = [], shelf }) {
+export function reasonsFor(a, { seed, pick, from, likes, past, taste, find, recentQueries = [], shelf }) {
   const out = [], by = performer(a), key = artistKey(a), known = by && by !== "Unknown artist";
-  if (pick) out.push(pick.a.radioMatch ? `YouTube Music plays it after “${seed.title}”` : pick.reason);
+  if (pick) out.push(pick.a.radioMatch ? `YouTube Music plays it after “${pick.a.after || seed.title}”` : pick.reason);
+  if (from && from.id !== a.id && !pick) out.push(`Goes with “${from.title}”, which you like`);
   if (likes.includes(a.id)) out.push("It's in your Liked Songs");
   if ((taste[a.id] || 0) >= 2) out.push("You usually play it to the end");
   const others = known ? [...new Set([...likes, ...past])].filter((i) => i !== a.id && find(i) && artistKey(find(i)) === key).length : 0;

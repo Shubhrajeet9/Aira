@@ -88,33 +88,13 @@ const tests = {
     await p.waitForFunction(() => JSON.parse(localStorage.lists).Gym?.length === 4);
     return p;
   },
-  async "smart playlists"(browser) {
-    const p = await open(browser, { seed: library });
+  async "smart playlists made earlier"(browser) {
+    const p = await open(browser, { seed: { ...library, smart: { Forgotten: { match: "all", sort: "", limit: 50, rules: [{ field: "liked", value: "yes" }] }, Calm: { match: "all", sort: "", limit: 50, rules: [{ field: "mood", value: "Chill" }] } } } });
     await go(p, "Library");
-    await p.getByRole("button", { name: "Create smart playlist" }).click();
-    await sheet(p).locator("[name=name]").fill("Gym");
-    await sheet(p).getByText("2 songs fit right now").waitFor();
-    await sheet(p).locator("button.primary").click();
-    await sheet(p).getByText("already used").waitFor();
-    await sheet(p).locator("[name=name]").fill("Forgotten");
-    await sheet(p).getByRole("button", { name: "Add a rule" }).click();
-    await sheet(p).getByLabel("Rule 2", { exact: true }).selectOption("notWithin");
-    await sheet(p).getByText("1 song fits right now").waitFor();
-    await sheet(p).locator("button.primary").click();
-    assert.deepEqual(await titles(p), ["Kesariya"]);
-    await go(p, "Library", "Gym");
-    await p.locator(".row", { hasText: "Deva Deva" }).getByRole("button", { name: "Like" }).click();
-    await go(p, "Library", "Forgotten");
-    assert.deepEqual((await titles(p)).sort(), ["Deva Deva", "Kesariya"], "updates by itself");
-    await p.getByRole("button", { name: "Edit rules" }).click();
-    await sheet(p).getByRole("button", { name: "Remove rule 2" }).click();
-    await sheet(p).getByLabel("Rule 1", { exact: true }).selectOption("mood");
-    await sheet(p).getByLabel("Mood or genre", { exact: true }).selectOption("Chill");
-    await sheet(p).getByText("2 songs fit right now").waitFor();
-    await sheet(p).locator("button.primary").click();
-    assert.deepEqual((await titles(p)).sort(), ["Night Drive", "Slow Rain"]);
-    await p.reload();
-    await go(p, "Library", "Forgotten");
+    assert.equal(await p.getByRole("button", { name: "Create smart playlist" }).count(), 0, "nothing to set up");
+    await p.locator(".library").getByText("Forgotten", { exact: true }).click();
+    assert.deepEqual((await titles(p)).sort(), ["Kesariya", "Softly"]);
+    await go(p, "Library", "Calm");
     await p.getByText("Slow Rain").waitFor();
     return p;
   },
@@ -128,7 +108,7 @@ const tests = {
       return r.fulfill({ response, body: (await response.text()).replace(/assets\/index-[\w-]+\.js/, "assets/index-NEWER123.js") });
     });
     await go(p, "Library");
-    await p.getByRole("button", { name: "Create smart playlist" }).click();
+    await p.getByRole("button", { name: "Create playlist" }).click();
     await sheet(p).locator("[name=name]").fill("Half done");
     const later = () => p.evaluate(() => { const real = Date.now; Date.now = () => real() + 120000; window.dispatchEvent(new Event("focus")); });
     await later();
@@ -170,25 +150,85 @@ const tests = {
     await p.waitForFunction(() => !JSON.parse(localStorage.radioFeedback).includes("@sai abhyankkar"));
     return p;
   },
-  async "what ARIA learned"(browser) {
+  async "ARIA learns by itself"(browser) {
+    // YouTube's player, faked: 30-second songs.
+    const radio = (v) => Array.from({ length: 30 }, (_, i) => yt(`r${v}${i}`, `Radio ${v} ${i}`, i % 3 ? "Artist " + v + (i % 7) : "Sia", { related: true, radioMatch: true }));
+    const asked = [];
     const p = await open(browser, { seed: library });
-    await go(p, "Radio");
-    await p.getByRole("button", { name: "See and change what ARIA learned" }).click();
-    await sheet(p).getByText("Badshah").waitFor();
-    await sheet(p).getByRole("button", { name: "Play more of Pasoori" }).click();
-    await p.waitForFunction((id) => JSON.parse(localStorage.taste)[id] === 1, songs[3].id);
-    await sheet(p).getByRole("button", { name: "Forget Arijit Singh" }).click();
-    await p.waitForFunction((id) => !(id in JSON.parse(localStorage.taste)), songs[0].id);
-    await sheet(p).getByRole("button", { name: "Allow again" }).click();
-    await p.waitForFunction(() => localStorage.radioFeedback === "[]");
-    await sheet(p).getByRole("button", { name: "Reset everything" }).click();
+    await p.route("**/api/youtube/radio/**", (r) => { const v = r.request().url().split("/").pop(); asked.push(v); r.fulfill({ json: radio(v.slice(1, 2)) }); });
+    await p.route("**/iframe_api", (r) => r.fulfill({ contentType: "text/javascript", body: `
+      window.YT = { Player: class {
+        constructor(node, o) { this.o = o; this.at = 0; this.id = o.videoId; window.tube = this; setTimeout(() => o.events.onReady({ target: this })); setInterval(() => { if (this.on) { this.at += .1; if (this.at >= 30) { this.on = false; this.say(0); } } }, 100); }
+        say(data) { this.state = data; this.o.events.onStateChange({ data }); }
+        playVideo() { this.on = true; setTimeout(() => this.say(1)); } pauseVideo() { this.on = false; setTimeout(() => this.say(2)); }
+        loadVideoById({ videoId, startSeconds }) { this.id = videoId; this.at = startSeconds || 0; this.playVideo(); }
+        seekTo(t) { this.at = t; } setVolume() {} getVolume() { return 80; } getCurrentTime() { return this.at; } getDuration() { return 30; } getPlayerState() { return this.state; } mute() {} unMute() {} destroy() { this.on = false; }
+      } }; window.onYouTubeIframeAPIReady();` }));
+    await p.reload();
+    await p.getByRole("button", { name: /^Your daily mix|^Daily mix|Play .* and friends/ }).first().waitFor();
+    await p.locator(".tile strong", { hasText: / mix$/ }).first().waitFor();
+    assert.ok(asked.includes(vid(3)), "the favourites' own radios: " + asked);
+    assert.equal(await p.getByLabel("Discovery").count(), 0, "no dial");
+    // One radio goes on from song to song, and an artist that is skipped sinks.
+    await go(p, "Library", "Liked Songs");
+    await p.locator("main .row .track").first().click();
+    await p.waitForFunction(() => window.tube?.at > 1);
+    const upNext = () => p.locator(".queue-item .track span").evaluateAll((all) => all.map((a) => a.firstChild.textContent));
+    await p.waitForFunction(() => document.querySelectorAll(".queue-item").length > 10);
+    let before;
+    for (const turn of [1, 2, 3]) { // the first is the list's other song, which starts its own radio
+      if (turn === 2) { await p.waitForFunction(() => document.querySelector(".queue-item .track span")?.firstChild.textContent.startsWith("Radio")); before = asked.length; }
+      const [next] = await upNext();
+      await p.keyboard.press("n");
+      await p.waitForFunction((t) => document.querySelector("footer .track span").firstChild.textContent === t, next);
+      await p.waitForFunction(() => tube.at > 1.5 && tube.at < 6);
+    }
+    assert.equal(asked.length, before, "the same radio goes on");
+    const taste = await saved(p, "taste");
+    assert.ok(Object.entries(taste).some(([k, v]) => k.startsWith("embed:vr") && v < 0), "an early skip counts: " + JSON.stringify(taste));
+    await p.getByRole("button", { name: "Settings" }).first().click();
+    await sheet(p).getByRole("button", { name: "Reset recommendations" }).click();
     await p.waitForFunction(() => localStorage.taste === "{}");
     await p.getByRole("button", { name: "Undo" }).click();
     await p.waitForFunction(() => localStorage.taste !== "{}");
     await go(p, "Library", "Liked Songs");
     await p.getByRole("button", { name: "Options for Softly" }).click();
     await sheet(p).getByText("It's in your Liked Songs").waitFor();
-    await sheet(p).getByText("You usually play it to the end").waitFor();
+    return p;
+  },
+  async "signing in with Google"(browser) {
+    const p = await open(browser, { seed: library });
+    const video = (n, title, by, more = {}) => ({ id: vid(n), snippet: { title, channelTitle: by, categoryId: "10", ...more }, contentDetails: { duration: "PT3M20S" } });
+    await p.route("**/api/google", (r) => r.fulfill({ json: { client: "test-client" } }));
+    await p.route("https://accounts.google.com/gsi/client", (r) => r.fulfill({ contentType: "text/javascript", body: `
+      window.google = { accounts: { oauth2: { hasGrantedAllScopes: () => true, revoke: (t) => (window.revoked = t),
+        initTokenClient: (o) => ({ requestAccessToken: () => { window.scope = o.scope; setTimeout(() => o.callback({ access_token: "tok" })); } }) } } };` }));
+    await p.route("https://www.googleapis.com/youtube/v3/**", (r) => {
+      const u = new URL(r.request().url()), kind = u.pathname.split("/").pop();
+      assert.equal(r.request().headers().authorization, "Bearer tok");
+      const items = kind === "playlists" ? [{ id: "PL1", snippet: { title: "Road" } }, { id: "PL2", snippet: { title: "Cooking" } }]
+        : kind === "playlistItems" ? (u.searchParams.get("playlistId") === "PL1" ? [{ contentDetails: { videoId: vid(20) } }, { contentDetails: { videoId: vid(22) } }] : [{ contentDetails: { videoId: vid(21) } }])
+        : u.searchParams.get("myRating") ? [video(20, "Tum Hi Ho", "Arijit Singh - Topic"), video(21, "Pasta in 5 minutes", "Chef", { categoryId: "26" })]
+        : u.searchParams.get("id").split(",").map((v) => video(22, "Channa Mereya", "Pritam - Topic")).filter((v) => u.searchParams.get("id").includes(v.id));
+      r.fulfill({ json: { items }, headers: { "access-control-allow-origin": "*" } });
+    });
+    await p.reload();
+    await p.getByRole("button", { name: "Settings" }).first().click();
+    await sheet(p).getByRole("button", { name: "Sign in with Google" }).click();
+    await sheet(p).getByText("1 liked song and 1 playlist", { exact: false }).waitFor();
+    assert.equal(await p.evaluate(() => scope), "https://www.googleapis.com/auth/youtube.readonly");
+    await p.keyboard.press("Escape");
+    await go(p, "Library", "Liked on YouTube");
+    assert.deepEqual(await titles(p), ["Tum Hi Ho"], "only music");
+    await go(p, "Library", "Road (YouTube)");
+    assert.deepEqual(await titles(p), ["Tum Hi Ho", "Channa Mereya"]);
+    await p.reload();
+    await go(p, "Library", "Liked on YouTube");
+    await p.getByRole("button", { name: "Settings" }).first().click();
+    await sheet(p).getByRole("button", { name: "Remove from ARIA" }).click();
+    await p.keyboard.press("Escape");
+    await go(p, "Library");
+    assert.equal(await p.locator(".library").getByText("Liked on YouTube").count(), 0);
     return p;
   },
   async "a music folder, duplicates and details"(browser) {
@@ -375,10 +415,9 @@ for (const size of [{ width: 390, height: 780 }, { width: 820, height: 1100 }, {
     await p.getByRole("button", { name: "Options for Softly" }).click(); await check("song");
     await p.keyboard.press("Escape");
     await go(p, "Library");
-    await p.getByRole("button", { name: "Create smart playlist" }).click(); await check("smart");
+    await p.getByRole("button", { name: "Create playlist" }).click(); await check("name");
     await p.keyboard.press("Escape");
     await go(p, "Radio");
-    await p.getByRole("button", { name: /what ARIA learned/ }).click(); await check("learned");
     await p.keyboard.press("Escape");
     await p.getByRole("button", { name: "Settings", exact: true }).click(); await check("settings");
     return p;

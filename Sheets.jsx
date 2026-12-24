@@ -6,43 +6,6 @@ import { canPickOutput, outputs } from "./playback";
 
 const songCount = (n) => n + (n === 1 ? " song" : " songs");
 
-// ---- what ARIA learned ----
-
-function Learned({ title, items, more, less, forget }) {
-  const [all, showAll] = useState(false), most = Math.max(1, ...items.map((a) => Math.abs(a.value)));
-  if (!items.length) return null;
-  return (
-    <section className="learned">
-      <h3>{title}</h3>
-      {items.slice(0, all ? 100 : 8).map((a) => (
-        <div key={a.key}>
-          <span><b>{a.name}</b>{a.by && <small>{a.by}</small>}</span>
-          <i className={a.value < 0 ? "less" : ""} role="img" aria-label={a.value < 0 ? "Plays less" : "Plays more"} title={a.value < 0 ? "ARIA plays this less" : "ARIA plays this more"}><u style={{ width: Math.max(6, 100 * Math.abs(a.value) / most) + "%" }} /></i>
-          <button className="pill round" aria-label={"Play less of " + a.name} title="Play less" onClick={() => less(a)}><Minus /></button>
-          <button className="pill round" aria-label={"Play more of " + a.name} title="Play more" onClick={() => more(a)}><Plus /></button>
-          <button className="pill round" aria-label={"Forget " + a.name} title="Forget" onClick={() => forget(a)}><X /></button>
-        </div>
-      ))}
-      {items.length > 8 && <button className="pill" onClick={() => showAll(!all)}>{all ? "Show fewer" : `Show all ${items.length}`}</button>}
-    </section>
-  );
-}
-export function Taste({ artists, songs, hidden, searches, dial, more, less, forget, unhide, clearSearches, reset }) {
-  const empty = !artists.length && !songs.length && !hidden.length && !searches.length;
-  return (
-    <div className="sheet-scroll">
-      <p>{empty ? "Nothing yet. ARIA learns from what you finish, repeat, skip early and like." : "ARIA uses this to choose your radio and mixes. It stays on this device. Your likes, playlists and history are separate."}</p>
-      <div className="between dial-row">Familiar{dial}Explore</div>
-      <Learned title="Artists" items={artists} more={more} less={less} forget={forget} />
-      <Learned title="Songs" items={songs} more={more} less={less} forget={forget} />
-      {hidden.length > 0 && <section className="learned"><h3>Never recommended</h3>
-        {hidden.map((a) => <div key={a.key}><span><b>{a.name}</b><small>{a.kind}</small></span><button className="pill" onClick={() => unhide(a.key)}>Allow again</button></div>)}</section>}
-      {searches.length > 0 && <section className="learned"><h3>Recent searches</h3><p>{searches.join(", ")}</p><button className="pill" onClick={clearSearches}>Clear searches</button></section>}
-      {!empty && <button className="pill danger" onClick={reset}><RotateCcw />Reset everything ARIA learned</button>}
-    </div>
-  );
-}
-
 // ---- backup ----
 
 export function Backup({ make, read, restore, notify }) {

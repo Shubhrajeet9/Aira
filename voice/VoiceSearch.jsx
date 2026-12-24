@@ -4,12 +4,19 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Mic, Search, X } from "lucide-react";
-import { normalizeConfig } from "./config.mjs";
+import { LANGUAGES, normalizeConfig } from "./config.mjs";
 import { openMicrophone, rms, VoiceError } from "./mic.js";
 import { hear } from "./recognize.js";
 import { commandFrom } from "./understand.mjs";
 
-export default function VoiceSearch({ config, close, search, duck, perform, titles = [] }) {
+const REMOTE_ERRORS = {
+  "not-allowed": "Allow the microphone in the small window, then try again.",
+  browser: "The microphone needs Chrome or Edge on this computer.",
+  network: "Voice search needs the internet.",
+  "audio-capture": "No microphone found.",
+};
+
+export default function VoiceSearch({ config, close, search, duck, perform, titles = [], remote }) {
   const cfg = normalizeConfig(config);
   const [status, setStatus] = useState("Starting microphone…");
   const [heard, setHeard] = useState("");
@@ -27,12 +34,24 @@ export default function VoiceSearch({ config, close, search, duck, perform, titl
       setHeard("");
       setStatus("Starting microphone…");
       try {
+        let alternatives;
+        if (remote) {
+          // ARIA for Windows: a small browser window listens (desktop/voice.cjs).
+          callbacks.current.duck(true);
+          setStatus("Speak in the small window…");
+          const answer = await remote.listen((LANGUAGES[cfg.language] || LANGUAGES.auto).browser);
+          if (abort.signal.aborted) return;
+          if (answer.error === "aborted") return callbacks.current.close();
+          if (answer.error && answer.error !== "no-speech") return setError(REMOTE_ERRORS[answer.error] || "Voice search is unavailable right now.");
+          alternatives = answer.alternatives || [];
+        } else {
         mic = await openMicrophone({ deviceId: cfg.mic, noiseSuppression: cfg.noiseSuppression, sensitivity: cfg.sensitivity });
         if (abort.signal.aborted) return;
         mic.subscribe((frame) => pulse.current?.style.setProperty("--level", String(Math.min(1, rms(frame) * 18))));
         callbacks.current.duck(true);
         setStatus("Listening…");
-        const { alternatives } = await hear({ mic, language: cfg.language, signal: abort.signal, onInterim: setHeard });
+        ({ alternatives } = await hear({ mic, language: cfg.language, signal: abort.signal, onInterim: setHeard }));
+        }
         if (abort.signal.aborted) return;
         const text = alternatives[0]?.text.replace(/[.!?।]+$/u, "").trim();
         if (!text) {
@@ -54,6 +73,7 @@ export default function VoiceSearch({ config, close, search, duck, perform, titl
     window.addEventListener("keydown", onKey);
     return () => {
       abort.abort();
+      remote?.stopListening();
       mic?.close();
       window.removeEventListener("keydown", onKey);
     };

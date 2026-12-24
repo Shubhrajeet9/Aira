@@ -38,11 +38,6 @@ assert.deepEqual(smart([{ field: "times", value: 3 }, { field: "artist", value: 
 assert.deepEqual(smart([{ field: "artist", value: "" }]), [], "an unfinished rule doesn't match everything");
 assert.equal(smart([{ field: "liked", value: "no" }], { limit: 1 }).length, 1);
 
-// What ARIA learned.
-const taste = { 1: 5, "1h2": 3, 2: -2, 9: 4 }, find = (i) => songs.find((a) => a.id === i);
-assert.deepEqual(L.learned(taste, find).songs.map((s) => [s.id, s.value]), [["1", 5], ["2", -2]]);
-assert.deepEqual(L.forget(taste, ["1"]), { 2: -2, 9: 4 });
-
 // Backups: survive a round trip, add without removing, refuse strange files.
 const state = { likes: ["embed:" + v(1)], lists: { Gym: ["embed:" + v(2)] }, smart: {}, history: [], taste: { a: 1 }, radioFeedback: [], followedArtists: ["X"], plays: { a: { n: 3, at: 5 } }, edits: {},
   catalog: { ["embed:" + v(1)]: film[0], ["embed:" + v(2)]: film[1], ["embed:" + v(9)]: yt(v(9), "unused", "x") } };

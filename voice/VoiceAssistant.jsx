@@ -9,6 +9,32 @@ import { normalizeReply } from "./understand.mjs";
 // CSS classes in style.css predate the state machine's names.
 const HUD_CLASS = { done: "done", standby: "standby", listening: "listening", thinking: "working", speaking: "speaking", starting: "starting" };
 
+// A command spoken into the search mic: run it quietly, with a toast.
+const performer = (command, notify) => async (cmd) => {
+  try {
+    const out = normalizeReply(await command(cmd));
+    out.start?.();
+    if (out.text) notify(out.text);
+    out.after?.();
+  } catch (error) {
+    console.error("[voice] search-mic command failed", cmd, error);
+    notify("Sorry, something went wrong.");
+  }
+};
+
+/** ARIA for Windows: the same microphone button, without "Hey ARIA". `remote` listens (desktop/voice.cjs). */
+export function DesktopMic({ remote, config, command, notify, duck, titles, search }) {
+  const [on, setOn] = useState(false);
+  return (
+    <>
+      <div className="voice-tools">
+        <button className={"voice" + (on ? " active" : "")} aria-label="Voice search" title="Voice search" onClick={() => setOn(true)}><Mic /></button>
+      </div>
+      {on && <VoiceSearch remote={remote} config={config} duck={duck} search={search} close={() => setOn(false)} perform={performer(command, notify)} titles={titles} />}
+    </>
+  );
+}
+
 /**
  * The header microphone, the floating status ring and voice search.
  * Props are passed straight to useVoiceAssistant, plus `search(term)` for dictation.
@@ -42,18 +68,6 @@ export function VoiceAssistant({ config, change, command, notify, duck, titles, 
   const openSearch = () => {
     voice.suspend();
     setDictating(true);
-  };
-  // A command spoken into the search mic: run it quietly, with a toast.
-  const perform = async (cmd) => {
-    try {
-      const out = normalizeReply(await command(cmd));
-      out.start?.();
-      if (out.text) notify(out.text);
-      out.after?.();
-    } catch (error) {
-      console.error("[voice] search-mic command failed", cmd, error);
-      notify("Sorry, something went wrong.");
-    }
   };
   const closeSearch = () => {
     setDictating(false);
@@ -94,7 +108,7 @@ export function VoiceAssistant({ config, change, command, notify, duck, titles, 
           <Mic />
         </button>
       </div>
-      {dictating && <VoiceSearch config={config} duck={duck} search={search} close={closeSearch} perform={perform} titles={titles} />}
+      {dictating && <VoiceSearch config={config} duck={duck} search={search} close={closeSearch} perform={performer(command, notify)} titles={titles} />}
       {!dictating &&
         (state.status !== "off" || showDone) &&
         createPortal(

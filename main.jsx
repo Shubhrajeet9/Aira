@@ -11,7 +11,7 @@ import {
   collection,
 } from "./audio";
 import { Flags } from "./extras";
-import { VoiceAssistant } from "./voice/VoiceAssistant.jsx";
+import { DesktopMic, VoiceAssistant } from "./voice/VoiceAssistant.jsx";
 import { watchForUpdates } from "./update-check.js";
 import { VoiceSettings } from "./voice/VoiceSettings.jsx";
 import { DEFAULTS as VOICE_DEFAULTS, normalizeConfig as voiceSettings } from "./voice/config.mjs";
@@ -22,10 +22,13 @@ import "./utilities.css";
 
 import QueueList from "./QueueList";
 import { MotionConfig } from "motion/react";
-import { albumsOf, duplicatesOf, forget, learned, listLink, makeBackup, matching, mergeBackup, moodsIn, nudge, queueLink, readBackup, readLink, reasonsFor, smartSongs, sorted, sortedAlbums } from "./library.mjs";
-import { AlbumPage, Albums, Duplicates, EditDetails, PickBar, SmartForm, SongTools } from "./LibraryTools";
+import { albumsOf, duplicatesOf, listLink, makeBackup, matching, mergeBackup, moodsIn, queueLink, readBackup, readLink, reasonsFor, smartSongs, sorted, sortedAlbums } from "./library.mjs";
+import { AlbumPage, Albums, Duplicates, EditDetails, PickBar, SongTools } from "./LibraryTools";
 import SongMenu from "./SongMenu";
-import { AccessSettings, Backup, Folders, Incoming, PlaybackSettings, ShareLink, Shortcuts, Taste, UndoToast } from "./Sheets";
+import { discoveries, explore, profile, recommend, seedsFor, sortShelves } from "./taste.mjs";
+import { useYouTube } from "./google";
+import YouTubeAccount from "./YouTubeAccount";
+import { AccessSettings, Backup, Folders, Incoming, PlaybackSettings, ShareLink, Shortcuts, UndoToast } from "./Sheets";
 import { canWatch, readTags, useFolders } from "./folders";
 import * as deck from "./playback";
 import { useUpdate } from "./update";
@@ -67,7 +70,6 @@ import {
   Import,
   Sunset,
   Check,
-  SlidersHorizontal,
   ExternalLink,
   Music2,
   Flame,
@@ -82,8 +84,10 @@ import {
   DatabaseBackup,
   Keyboard,
   Pencil,
+  RotateCcw,
+  RadioReceiver,
 } from "lucide-react";
-import { get, set } from "idb-keyval";
+import { del, get, set } from "idb-keyval";
 import { installed, onWindows, useInstall } from "./install.js";
 import WindowsInstall from "./WindowsInstall.jsx";
 import { UpdatePill, UpdateRow, useDesktopUpdate } from "./DesktopUpdate.jsx";
@@ -338,9 +342,10 @@ function App() {
     const files = new Map([...imported, ...folders.songs.filter((a) => !gone.includes(a.id))].map((a) => [a.id, a]));
     return [...files.values()].map((a) => (edits[a.id] ? { ...a, ...edits[a.id] } : a));
   }, [imported, folders.songs, gone, edits]);
+  const youtube = useYouTube((message) => E(message));
   const [undo, setUndo] = state(null), [picked, setPicked] = state(null),
     [listText, setListText] = state(""), [allRows, showAllRows] = state(false), [albumOpen, openAlbum] = state(null),
-    [moodSongs, setMoodSongs] = state({}), [moodList, setMoodList] = state(null);
+    [moodSongs, setMoodSongs] = state({});
   const [playing, S] = state(false),
     [time, U] = state(0),
     [page, G] = state("Home"),
@@ -445,6 +450,7 @@ function App() {
               legacy: true,
             },
       ),
+      ...(youtube.data ? [...youtube.data.likes, ...youtube.data.lists.flatMap((l) => l.songs)] : []),
     ],
     index,
     find = (i) => {
@@ -537,18 +543,57 @@ function App() {
     searchDelay.current = setTimeout(() => catalog(mode, query), 450);
     return () => clearTimeout(searchDelay.current);
   }, [query, mode]);
+  // What this listener likes (taste.mjs). It follows from what they do; there's nothing to set.
+  const me=React.useMemo(()=>profile({likes,plays,taste,youtube:youtube.data,find}),[likes,plays,taste,youtube.data,library,local]);
+  // The radios of their favourite songs, asked for again twice a day.
+  const [radios,setRadios]=state([]), asked=useRef(""), oldRadios=useRef(null);
+  const seeds=React.useMemo(()=>seedsFor(me,{find,hidden}),[me,hidden]);
+  useEffect(()=>{
+    if(!ready || !seeds.length)return;
+    let live=true;
+    (async()=>{
+      const was=oldRadios.current ??= (await get("radios").catch(()=>null)) || {at:0,radios:[]};
+      if(!live)return;
+      const usable=was.radios.filter(r=>!blocked(r.seed,hidden));
+      const enough=usable.length>=Math.min(4,seeds.length) && was.google===!!youtube.data;
+      if(usable.length){setRadios(usable);keep(usable.flatMap(r=>[r.seed,...r.tracks]))}
+      const names=seeds.map(a=>a.video).join();
+      if((enough && Date.now()-was.at<12*3600000) || asked.current===names)return;
+      asked.current=names;
+      const lists=await Promise.all(seeds.map(seed=>fetch("/api/youtube/radio/"+encodeURIComponent(seed.video)).then(r=>r.ok ? r.json() : []).then(tracks=>({seed,tracks}),()=>null)));
+      const found=lists.filter(r=>r?.tracks?.length);
+      if(!found.length)return;
+      oldRadios.current={at:Date.now(),google:!!youtube.data,radios:found};
+      set("radios",oldRadios.current).catch(()=>{});
+      setRadios(found);keep(found.flatMap(r=>[r.seed,...r.tracks]));
+    })();
+    return ()=>{live=false};
+  },[ready,seeds.map(a=>a.video).join(),!!youtube.data]);
+  const forYou=React.useMemo(()=>recommend(radios,me,{hidden,recent:[t,...past.slice(0,20).map(find)]}),[radios,me,hidden,t.id]);
+  // This week's discoveries stay the same until Monday.
+  const [weekly,setWeekly]=saved("discover",{week:0,tracks:[]}), week=Math.floor((Date.now()/86400000+3)/7);
+  useEffect(()=>{
+    if(weekly.week===week || radios.length<3)return;
+    const tracks=discoveries(forYou,me,past);
+    if(tracks.length>=12)setWeekly({week,tracks});
+  },[radios]);
   // Manual requests always precede a replaceable, seed-specific radio tail.
   const ranked=React.useMemo(()=>stationFor(t,t.embedded?suggestions:[...suggestions,...local],{
-    past,likes,find,dial,score,hidden,recentQueries
-  }),[t.id,suggestions,local,past,likes,dial,taste,hidden,recentQueries]);
+    past,likes,find,dial,score,hidden,recentQueries,artists:me.artists
+  }),[t.id,suggestions,local,past,me,dial,hidden,recentQueries]);
   const station=ranked.map(x=>x.a.id).filter(i=>!omitted.includes(i));
   const queue=auto ? [...manual,...station.filter(i=>!manual.includes(i))] : manual;
-  const waiting=useRef(false);
+  const waiting=useRef(false), sameRadio=useRef(0);
   useEffect(()=>{
-    suggest([]);omit([]);waiting.current=false;
+    // One radio goes on from song to song, as on YouTube Music. It is extended
+    // from the song that's playing when it runs low.
+    const goingOn=sameRadio.current===id && t.embedded && suggestions.length>0;
+    waiting.current=false;
+    if(!goingOn){suggest([]);omit([])}
     if(!t.audioId){setRadioStatus("");return}
+    if(goingOn && station.length>=12)return;
     const abort=new AbortController();
-    setRadioStatus("Finding similar tracks…");
+    if(!goingOn)setRadioStatus("Finding similar tracks…");
     const params=new URLSearchParams({artist:performer(t),region:t.region||"",video:t.video||"",title:t.title,seconds:Math.round(t.duration||0)});
     const candidates=t.embedded
       ? fetch("/api/youtube/radio/"+encodeURIComponent(t.video),{signal:abort.signal}).then(r=>r.json())
@@ -556,7 +601,9 @@ function App() {
     candidates
       .then(songs=>{
         if(abort.signal.aborted)return;
-        keep(songs);suggest(songs);setRadioStatus("");
+        const found=songs.map(a=>({...a,after:t.title}));
+        keep(songs);setRadioStatus("");
+        suggest(prev=>goingOn ? [...prev,...found.filter(a=>!prev.some(b=>b.id===a.id))] : found);
       }).catch(()=>{if(!abort.signal.aborted)setRadioStatus("Radio unavailable. Your queue is still playable.")});
     return ()=>abort.abort();
   },[t.audioId,t.video]);
@@ -577,12 +624,7 @@ function App() {
     tellPosition(target);
   }
   function score(i) {
-    return (
-      (likes.includes(i) ? 3 : 0) +
-      (taste[i] || 0) +
-      (taste[i + "h" + Math.floor(new Date().getHours() / 6)] || 0) -
-      (past.slice(0, 6).includes(i) * dial) / 10
-    );
+    return (me.songs.get(String(i)) || 0) - (past.slice(0, 6).includes(i) * dial) / 10;
   }
   function radio() {
     return station.length ? station : [...new Set([...likes,...past,...local.map(a=>a.id)])]
@@ -707,12 +749,14 @@ function App() {
       [key]: (taste[key] || 0) + delta,
       [i]: i === id ? (taste[i] || 0) + delta + 1 : (taste[i] || 0) + 0.2,
     });
+    if (i !== id) D((d) => explore(d, { delta, fresh: !likes.includes(id) && (plays[id]?.n || 0) <= 1 }));
     if (id && id !== i) H([id, ...past.filter((x) => x !== id)].slice(0, 250));
     if (i !== id || openQueue || supplied) setPlayed(step && id ? Math.max(0, played + step) : 0);
     if(!step) retry.current=0;
     waiting.current=false;
     Q(q);
-    if(i!==id){suggest([]);omit([])}
+    sameRadio.current=!openQueue && station.includes(i) ? i : 0;
+    if(i!==id && !sameRadio.current){suggest([]);omit([])}
     select(i);
     if (a.audioId) {
       keep([a]);
@@ -1122,13 +1166,15 @@ function App() {
         </div>
       ));
   }
+  // Read-only: they follow the listener's YouTube account.
+  const ytLists=React.useMemo(()=>youtube.data ? {"Liked on YouTube":youtube.data.likes.map(a=>a.id),...Object.fromEntries(youtube.data.lists.map(l=>[l.name+" (YouTube)",l.songs.map(a=>a.id)]))} : {},[youtube.data]);
   const searchWords=React.useMemo(()=>query ? searchTerm(query).split(/\s+/) : [],[query]);
   let ids = query
     ? all
         .filter((a) => !a.legacy && !a.audioId)
         .filter(a=>searchWords.every(w=>[a.title,a.artist,a.album].join(" ").toLowerCase().includes(w)))
         .map((a) => a.id)
-    : lists[page] ||
+    : lists[page] || ytLists[page] ||
       {
         "Recently Played": [...new Set(past)],
         "Liked Songs": likes,
@@ -1185,12 +1231,12 @@ function App() {
   const smartIds = React.useMemo(() => Object.fromEntries(Object.entries(smart).map(([name, list]) =>
     [name, smartSongs(list, mine, { likes, plays, moods: moodSongs }).map((a) => a.id)])), [smart, mine, likes, plays, moodSongs]);
   if (!query && page in smart) ids = smartIds[page];
-  const tools = !query && page !== "Albums" && (libraryPages.includes(page) || page in lists || page in smart) && page !== "Library";
+  const tools = !query && page !== "Albums" && (libraryPages.includes(page) || page in lists || page in smart || page in ytLists) && page !== "Library";
   const listSize = ids.length;
   if (tools) ids = sorted(matching(ids.map(find).filter(Boolean), listText), sorts[page], plays).map((a) => a.id);
   const albums = page === "Albums" && !query ? albumsOf(mine) : [];
   const albumShown = albumOpen && albums.find((a) => a.id === albumOpen);
-  const taken = (name) => name in lists || name in smart || name === "Trending" || nav.some((a) => a[1] === name) || libraryPages.includes(name);
+  const taken = (name) => name in lists || name in smart || name in ytLists || name === "Trending" || nav.some((a) => a[1] === name) || libraryPages.includes(name);
   const togglePick = (i) => setPicked((prev) => { const next = new Set(prev); if (!next.delete(i)) next.add(i); return next; });
   const undoable = (text, run) => { E(""); setUndo({ text, run }); };
   const countOf = (n) => n + (n === 1 ? " song" : " songs");
@@ -1210,7 +1256,6 @@ function App() {
       });
     }).catch(() => setMoodSongs((prev) => ({ [name]: [], ...prev })));
   };
-  const loadMoods = () => { if (!moodList) fetch("/api/moods").then((r) => r.json()).then(setMoodList).catch(() => E("Moods are unavailable right now.")); };
   useEffect(() => { Object.values(smart).flatMap(moodsIn).forEach(loadMood); }, [smart]);
 
   // Songs taken out of ARIA. The files themselves are never touched.
@@ -1259,9 +1304,15 @@ function App() {
 
   // Why a song is suggested, in words.
   const shelfOf = (a) => shelves.find((s) => s.tracks.some((x) => x.id === a.id))?.title;
-  const reasons = (a) => reasonsFor(a, { seed: t, pick: ranked.find((x) => x.a.id === a.id), likes, past, taste, find, recentQueries, shelf: shelfOf(a) });
+  function resetTaste() {
+    const was = [taste, plays, hidden, recentQueries, dial, weekly];
+    T({}); setPlays({}); hide([]); saveQueries([]); D(45); setWeekly({ week: 0, tracks: [] }); setRadios([]);
+    oldRadios.current = { at: 0, radios: [] }; asked.current = ""; del("radios").catch(() => {});
+    M("");
+    undoable("Recommendations start fresh from your likes", () => { T(was[0]); setPlays(was[1]); hide(was[2]); saveQueries(was[3]); D(was[4]); setWeekly(was[5]); });
+  }
+  const reasons = (a) => reasonsFor(a, { seed: t, pick: ranked.find((x) => x.a.id === a.id), from: forYou.find((x) => x.a.id === a.id)?.from, likes, past, taste, find, recentQueries, shelf: shelfOf(a) });
   const lessons = React.useMemo(() => (modal?.sheet === "taste" ? learned(taste, find) : null), [modal, taste]);
-  const teach = (keys, by) => T((prev) => nudge(prev, keys, by));
 
   // Links to and from another device.
   const site = /^(localhost|127\.|\[::1\])/.test(location.hostname) ? "https://aira-three-wheat.vercel.app" : location.origin;
@@ -1346,8 +1397,10 @@ function App() {
   }, [id, page]);
   const personal=React.useMemo(()=>mixes({
     history:[...new Set([...past,...likes])].map(find).filter(Boolean),
-    station:station.map(find).filter(Boolean),trending:shelves[0]?.tracks||[],seed:t,score,hidden
-  }),[ranked,shelves,hidden,omitted]);
+    station:station.map(find).filter(Boolean),trending:shelves[0]?.tracks||[],seed:t,score,hidden,
+    picks:forYou,radios,discover:weekly.tracks,plays
+  }),[ranked,shelves,hidden,omitted,forYou,weekly]);
+  const myShelves=React.useMemo(()=>sortShelves(shelves,me),[shelves,me]);
   const [albumFlags, setAlbumFlags] = saved("flags", false);
   const [searchFlags, setSearchFlags] = saved("searchFlags", false);
   const [flags,setFlags] = query ? [searchFlags,setSearchFlags] : [albumFlags,setAlbumFlags];
@@ -1591,21 +1644,10 @@ function App() {
   function sheet(m) {
     const name = (i) => { const a = find(i); return a && { key: i, name: a.title, by: a.artist }; };
     switch (m.sheet) {
-      case "smart": return <SmartForm key={m.name||"new"} name={m.name} start={smart[m.name]} taken={taken} moods={moodList} loadMoods={loadMoods} loadMood={loadMood}
-        count={list=>moodsIn(list).some(x=>!moodSongs[x]) ? null : smartSongs(list,mine,{likes,plays,moods:moodSongs}).length}
-        save={(to,list)=>{setSmart(prev=>({...Object.fromEntries(Object.entries(prev).filter(([k])=>k!==m.name)),[to]:list}));go(to)}}/>;
       case "duplicates": return <Duplicates groups={duplicatesOf(local)} remove={removeLocal}/>;
       case "details": return <EditDetails songs={m.songs} save={changes=>{
           setEdits(prev=>({...prev,...Object.fromEntries(m.songs.map(a=>[a.id,{...prev[a.id],...changes}]))}));M("");setPicked(null);E("Details saved")}}
         reset={m.songs.some(a=>edits[a.id]) && (()=>{setEdits(prev=>Object.fromEntries(Object.entries(prev).filter(([k])=>!m.songs.some(a=>a.id===k))));M("");E("Using the file's own details")})}/>;
-      case "taste": {
-        const change = (by) => (a) => teach(a.ids || [a.key], by);
-        return <Taste artists={lessons.artists} songs={lessons.songs.map(x=>({...name(x.id),value:x.value}))} dial={slider(dial,100,D,"Discovery",1)}
-          hidden={hidden.map(k=>String(k).startsWith("@") ? {key:k,name:k.slice(1).replace(/(^|\s)\S/g,c=>c.toUpperCase()),kind:"Artist"} : {key:k,name:find(k)?.title||"A song you removed",kind:find(k)?.artist||"Song"})}
-          searches={recentQueries} more={change(3)} less={change(-3)} forget={a=>T(forget(taste,a.ids||[a.key]))}
-          unhide={k=>hide(prev=>prev.filter(x=>x!==k))} clearSearches={()=>saveQueries([])}
-          reset={()=>{const was=[taste,hidden,recentQueries,dial];T({});hide([]);saveQueries([]);D(45);M("");undoable("ARIA forgot what it learned",()=>{T(was[0]);hide(was[1]);saveQueries(was[2]);D(was[3])})}}/>;
-      }
       case "backup": return <Backup notify={E} read={readBackup}
         make={()=>makeBackup({likes,lists,smart,history:past,taste,radioFeedback:hidden,followedArtists:following,plays,edits,catalog:library})}
         restore={data=>{
@@ -1674,7 +1716,7 @@ function App() {
           />}
           <nav className="main-nav" aria-label="Main">
             {nav.map(([Icon, name]) => {
-              const here = !query && (name === "Library" ? libraryPages.includes(page) || page in lists || page in smart : page === name);
+              const here = !query && (name === "Library" ? libraryPages.includes(page) || page in lists || page in smart || page in ytLists : page === name);
               return (
                 <button key={name} className={here ? "here" : ""} aria-current={here ? "page" : undefined} onClick={() => go(name)}>
                   <Icon />{name}
@@ -1704,7 +1746,9 @@ function App() {
               <kbd>Ctrl K</kbd>
             )}
           </label>
-          {/* Speech recognition only works in the browser. */}
+          {/* ARIA for Windows before 1.1.4 can't listen. */}
+          {desktop?.listen && <DesktopMic remote={desktop} config={voiceConfig} search={showResults} duck={duck} command={voice} notify={E}
+            titles={all.map((track) => track.title).filter(Boolean).slice(0, 200)}/>}
           {!desktop && <VoiceAssistant
             config={voiceConfig}
             change={changeVoice}
@@ -1829,11 +1873,12 @@ function App() {
                   <button onClick={()=>{leaveArtwork();showLyrics(false);A(false);setQueueTab("Up next")}}><ListMusic/>Up next</button>
                   <button onClick={()=>{leaveArtwork();showFor(t,true)}}><MicVocal/>Lyrics</button>
                   <button onClick={()=>{leaveArtwork();showFor(t,"guitar")}}><Guitar/>Chords</button>
+                  <button onClick={()=>{leaveArtwork();walkman()}}><RadioReceiver/>Walkman</button>
                 </div>}
               </div>
             </div>
           ) : home && !coverHome ? (
-            <Home why={song=>reasons(song)[0]} songs={featured.map(a=>a.song)} personal={personal} shelves={shelves} status={shelfState}
+            <Home more={M} forYou={forYou.slice(0,20).map(x=>x.a)} why={song=>reasons(song)[0]} songs={[...new Set([...forYou.slice(0,8).map(x=>x.a),...featured.map(a=>a.song)])]} personal={personal} shelves={myShelves} status={shelfState}
               recent={[...new Set(past)].filter(i=>i!==id).map(find).filter(a=>a?.id)}
               liked={likes.length} following={following} trendingArtists={chartArtists}
               current={id} playing={playing} look={gallery} setLook={view} walkman={walkman} heart={heart}
@@ -1841,7 +1886,6 @@ function App() {
               playAll={tracks=>play(tracks[0].id,tracks.slice(1).map(a=>a.id),tracks[0])}
               show={showFor} gallery={()=>setCoverHome(true)} onArt={setHomeArt}
               list={homeList} setList={setHomeList} rows={rows} go={go} artist={showResults}
-              dial={slider(dial,100,D,"Discovery",1)}
               station={()=>{const q=radio();if(q.length)play(q[0],q.slice(1),undefined,true);else E("Play a song to start your personal station.")}} />
           ) : home ? (
             <>
@@ -1958,7 +2002,7 @@ function App() {
               )}
               {!query && page === "Library" ? (
                 <Library counts={{liked:likes.length,recent:new Set(past).size,local:local.length,albums:albumsOf(mine).length}} lists={lists} smart={smartIds}
-                  coverOf={i=>find(i)?.cover} go={go} create={()=>M("New playlist")} createSmart={()=>M({sheet:"smart",title:"New smart playlist"})} install={install}/>
+                  coverOf={i=>find(i)?.cover} go={go} create={()=>M("New playlist")} youtube={ytLists} install={install}/>
               ) : !query && page === "Trending" ? (
                 <>
                   <p className="lede">
@@ -1979,16 +2023,7 @@ function App() {
                   </>}
                   {!query && page === "Radio" && (
                     <>
-                      <h3>Discovery dial</h3>
-                      {!!hidden.length && <button className="ghost" onClick={()=>hide([])}>Reset hidden tracks and artists ({hidden.length})</button>}
-                      <div className="between">
-                        Familiar{slider(dial, 100, D, "Discovery", 1)}Explore
-                      </div>
-                      <p>
-                        Likes, early skips, repeats and listening time influence
-                        your station.
-                      </p>
-                      <button className="pill" onClick={()=>M({sheet:"taste",title:"What ARIA learned"})}><SlidersHorizontal/>See and change what ARIA learned</button>
+                      <p>Your radio follows what you play, finish, skip and like. It keeps learning by itself.</p>
                     </>
                   )}
                   {!query && page!=="Albums" && (ids.length > 0 || page in lists || page in smart) && <div className="tool-row">
@@ -2002,7 +2037,6 @@ function App() {
                       <Play />
                       Play {page === "Radio" ? "station" : "all"}
                     </button>}
-                    {page in smart && <button className="pill" onClick={()=>M({sheet:"smart",title:"Edit smart playlist",name:page})}><Pencil/>Edit rules</button>}
                     {(page in smart || page in lists) && <>
                       {ids.length > 0 && <button className="pill" onClick={()=>M({sheet:"share",title:"Share playlist",name:page,link:listLink(site,page,ids.map(find))})}><Share2/>Share</button>}
                       <button className="pill danger" onClick={()=>deleteList(page)}><Trash2/>Delete playlist</button>
@@ -2014,7 +2048,7 @@ function App() {
                     queue={()=>{remember([...picked].map(find));Q([...new Set([...manual,...picked])]);E("Added "+countOf(picked.size)+" to the queue");setPicked(new Set())}}
                     like={()=>{remember([...picked].map(find));F([...new Set([...picked,...likes])]);E("Added "+countOf(picked.size)+" to Liked Songs");setPicked(new Set())}}
                     addTo={addPicked} edit={[...picked].every(i=>find(i)?.file) && (()=>editSongs([...picked].map(find)))}
-                    remove={page in smart ? null : removePicked} removeLabel={page==="Local Files" ? "Remove from ARIA" : page==="Liked Songs" ? "Unlike" : "Remove"}/>}
+                    remove={page in smart || page in ytLists ? null : removePicked} removeLabel={page==="Local Files" ? "Remove from ARIA" : page==="Liked Songs" ? "Unlike" : "Remove"}/>}
                   {page==="Albums" && !query && !flags && albums.length>1 && !albumShown && <SongTools what="albums" text={listText} setText={setListText} sort={sorts.Albums||""} setSort={by=>setSorts({...sorts,Albums:by})}
                     sorts={[["","Name"],["artist","Artist"],["songs","Most songs"]]} shown={albumsShown.length} total={albums.length}/>}
                   {page==="Albums" && !query && !flags && !albums.length &&
@@ -2319,6 +2353,7 @@ function App() {
                 <Background {...wallpaper}/>
                 {!desktop && <VoiceSettings config={voiceConfig} change={changeVoice} />}
                 <h3>Library &amp; playback</h3>
+                <YouTubeAccount {...youtube}/>
                 <section className="aria-settings">
                   <label className="aria-toggle">
                     <strong>Hide the YouTube player</strong>
@@ -2341,9 +2376,9 @@ function App() {
                   <DatabaseBackup />
                   Back up or restore your library <ChevronRight/>
                 </button>
-                <button onClick={() => M({sheet:"taste",title:"What ARIA learned"})}>
-                  <SlidersHorizontal />
-                  What ARIA learned about your taste <ChevronRight/>
+                <button onClick={resetTaste}>
+                  <RotateCcw />
+                  Reset recommendations <ChevronRight/>
                 </button>
                 <button onClick={() => M("Signal path")}>
                   <AudioLines />
@@ -2425,7 +2460,6 @@ function App() {
                 showArtist={()=>showResults(performer(modal))} edit={modal.file && (()=>editSongs([modal]))}
                 toggleIn={name=>{remember([modal]);P(prev=>({...prev,[name]:prev[name].includes(modal.id) ? prev[name].filter(i=>i!==modal.id) : [...prev[name],modal.id]}))}}
                 newList={()=>{remember([modal]);M({sheet:"name",title:"New playlist",songs:[modal.id]})}}
-                more={()=>{teach([modal.id],3);M("");E("ARIA will play this more")}} less={()=>{teach([modal.id],-3);M("");E("ARIA will play this less")}}
                 hideSong={()=>exclude(modal.id,modal.title)} hideArtist={()=>exclude(artistKey(modal),performer(modal))}/>
             )}
           </div>

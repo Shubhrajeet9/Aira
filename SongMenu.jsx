@@ -1,12 +1,12 @@
 // The menu behind a song's ••• button.
 import React from "react";
-import { Ban, Check, ChevronRight, Heart, ListEnd, ListMusic, ListStart, Pencil, Plus, Radio, ThumbsDown, ThumbsUp, UserX, X } from "lucide-react";
+import { Ban, Check, ChevronRight, Heart, ListEnd, ListMusic, ListStart, Pencil, Plus, Radio, UserX, X } from "lucide-react";
 import { Art, length } from "./LibraryTools";
 import { performer } from "./radio.mjs";
 
 const Quick = ({ icon: Icon, label, on, click }) => <button aria-pressed={on} onClick={click}><Icon />{label}</button>;
 
-export default function SongMenu({ song, close, liked, like, playNext, addToQueue, startRadio, edit, showArtist, lists, coverOf, toggleIn, newList, reasons, more, less, hideSong, hideArtist }) {
+export default function SongMenu({ song, close, liked, like, playNext, addToQueue, startRadio, edit, showArtist, lists, coverOf, toggleIn, newList, reasons, hideSong, hideArtist }) {
   const artist = performer(song), known = artist && artist !== "Unknown artist";
   return (
     <>
@@ -45,10 +45,6 @@ export default function SongMenu({ song, close, liked, like, playNext, addToQueu
         {reasons.length > 0 && <section>
           <h3>Why this song</h3>
           <ul>{reasons.map((r) => <li key={r}>{r}</li>)}</ul>
-          <div className="tool-row">
-            <button className="pill" onClick={more}><ThumbsUp />More like this</button>
-            <button className="pill" onClick={less}><ThumbsDown />Less like this</button>
-          </div>
         </section>}
         <section className="song-rows">
           {edit && <button onClick={edit}><i><Pencil /></i><span><b>Edit details</b></span></button>}

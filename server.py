@@ -318,6 +318,16 @@ def image(u: str):
 PORT = int(os.environ.get('ARIA_PORT', '5187'))
 
 
+# From Google Cloud: lets listeners bring in their YouTube likes (google.js).
+# It's a public name, not a secret. Without one, ARIA doesn't offer the sign-in.
+GOOGLE_CLIENT = os.environ.get('GOOGLE_CLIENT_ID', '').strip()
+
+
+@app.get('/api/google')
+def google_client():
+    return {'client': GOOGLE_CLIENT}
+
+
 @app.get('/api/health')
 def health():
     return {'ok': True, 'country': COUNTRY, 'started': STARTED, 'pid': os.getpid()}

@@ -86,6 +86,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
    if(width===390) await p.screenshot({path:'deck-phone.jpg'});
  }
  await p.locator('[aria-label=Signature]').click();
+ await p.setViewportSize({width:1440,height:950}); // phones open it from the full-screen player
  await p.locator('[aria-label=Walkman]').click();await deck.waitFor();
  assert.deepEqual(errors,[]);console.log('Playback, queue counter, previous, next, heart, pause, repeat, seek, volume, hold to skip, lyrics, Walkman passed');
  }finally{await b.close()}

@@ -82,60 +82,6 @@ export function AlbumPage({ album, back, play, find, children }) {
   );
 }
 
-const fresh = () => ({ field: "liked", value: "yes" });
-export function SmartForm({ start, name: was, taken, moods, loadMoods, loadMood, count, save }) {
-  const [name, setName] = useState(was || ""), [list, setList] = useState(start || { match: "all", rules: [fresh()], sort: "", limit: 50 });
-  const [error, setError] = useState("");
-  useEffect(loadMoods, []);
-  const change = (i, rule) => setList({ ...list, rules: list.rules.map((r, n) => (n === i ? rule : r)) });
-  function pick(i, field) {
-    const f = FIELDS[field];
-    change(i, { field, value: f.kind === "choice" ? f.options[0][0] : f.kind === "number" ? f.usual : "" });
-  }
-  const fits = count(list);
-  return (
-    <form className="sheet-scroll smart-form" onSubmit={(e) => {
-      e.preventDefault();
-      const n = name.trim();
-      if (!n || (n !== was && taken(n))) return setError(n ? "That name is already used. Choose another." : "Give the playlist a name.");
-      if (list.rules.some((r) => String(r.value ?? "").trim() === "")) return setError("Fill in or remove the empty rule.");
-      save(n, list);
-    }}>
-      <label>Name<input name="name" maxLength={60} value={name} autoFocus onChange={(e) => { setName(e.target.value); setError(""); }} placeholder="For example, Songs I forgot" /></label>
-      <label>Include songs that fit
-        <select value={list.match} onChange={(e) => setList({ ...list, match: e.target.value })}><option value="all">all of these rules</option><option value="any">any of these rules</option></select>
-      </label>
-      {list.rules.map((r, i) => {
-        const f = FIELDS[r.field];
-        return (
-          <div className="rule" key={i}>
-            <select aria-label={"Rule " + (i + 1)} value={r.field} onChange={(e) => pick(i, e.target.value)}>{Object.entries(FIELDS).map(([id, x]) => <option key={id} value={id}>{x.name}</option>)}</select>
-            {f.kind === "mood" ? (
-              <select aria-label="Mood or genre" value={r.value} onChange={(e) => { change(i, { ...r, value: e.target.value }); loadMood(e.target.value); setError(""); }}>
-                <option value="" disabled>{moods ? "Choose…" : "Loading…"}</option>
-                {r.value && !moods?.some((g) => g.names.includes(r.value)) && <option>{r.value}</option>}
-                {(moods || []).map((g) => <optgroup key={g.title} label={g.title}>{g.names.map((n) => <option key={n}>{n}</option>)}</optgroup>)}
-              </select>
-            ) : f.kind === "choice" ? (
-              <select aria-label={f.name} value={r.value} onChange={(e) => change(i, { ...r, value: e.target.value })}>{f.options.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select>
-            ) : (
-              <input aria-label={f.name} type={f.kind === "number" ? "number" : "text"} min={1} max={3650} value={r.value} onChange={(e) => { change(i, { ...r, value: e.target.value }); setError(""); }} />
-            )}
-            <button type="button" className="pill round" aria-label={"Remove rule " + (i + 1)} title="Remove rule" disabled={list.rules.length === 1} onClick={() => setList({ ...list, rules: list.rules.filter((_, n) => n !== i) })}><X /></button>
-          </div>
-        );
-      })}
-      {list.rules.length < 8 && <button type="button" className="pill" onClick={() => setList({ ...list, rules: [...list.rules, fresh()] })}><Plus />Add a rule</button>}
-      <div className="rule">
-        <label>Sort by<select value={list.sort} onChange={(e) => setList({ ...list, sort: e.target.value })}>{SORTS.map(([id, n]) => <option key={id} value={id}>{id ? n : "As found"}</option>)}</select></label>
-        <label>At most<select value={list.limit} onChange={(e) => setList({ ...list, limit: Number(e.target.value) })}>{[25, 50, 100, 200].map((n) => <option key={n} value={n}>{n} songs</option>)}</select></label>
-      </div>
-      <p role="status">{error || (fits === null ? "Getting songs from YouTube Music…" : `${songCount(fits)} ${fits === 1 ? "fits" : "fit"} right now. The playlist updates by itself.`)}</p>
-      <button className="primary"><Wand2 />{was ? "Save changes" : "Create smart playlist"}</button>
-    </form>
-  );
-}
-
 export function Duplicates({ groups, remove }) {
   return (
     <div className="sheet-scroll">

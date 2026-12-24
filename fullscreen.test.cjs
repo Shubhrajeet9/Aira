@@ -12,7 +12,7 @@ async function run(b, name, [width, height]) {
   await p.route("**/api/home", (r) => r.fulfill({ json: [{ title: "Music", tracks: songs }] }));
   await p.route("**/api/related/**", (r) => r.fulfill({ json: [] }));
   await p.goto(process.env.ORIGIN || "http://localhost:5187");
-  await p.locator(".stage-play").click();
+  await p.locator(".stage-play, .p-song button").first().click();
   const at = async () => Number(await p.getByLabel("Seek").inputValue());
   await p.waitForFunction(() => Number(document.querySelector("[aria-label=Seek]")?.value) > 0.3);
   // Phones: a tap anywhere on the song bar, even on its progress line. Others: Expand.

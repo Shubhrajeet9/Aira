@@ -44,7 +44,7 @@ async function open(browser, storage = {}) {
   await page.goto(origin);
   await page.evaluate((s) => Object.entries(s).forEach(([k, v]) => (localStorage[k] = v)), storage);
   await page.reload();
-  await page.locator(".stage-play").click();
+  await page.locator(".stage-play, .p-song button").first().click();
   await page.waitForFunction(() => Number(document.querySelector("[aria-label=Seek]").value) > 0.5);
   await page.evaluate(() => window.media.seekto({ seekTime: 90 }));
   await page.waitForFunction(() => Number(localStorage.position) > 90);
@@ -157,7 +157,7 @@ const tests = {
     page.setDefaultTimeout(20000);
     await page.addInitScript(() => { const real = matchMedia.bind(window); window.matchMedia = (q) => (/display-mode/.test(q) ? { matches: true } : real(q)); });
     await page.goto(origin);
-    await page.locator(".stage-play").click();
+    await page.locator(".stage-play, .p-song button").first().click();
     await page.waitForFunction(() => Number(document.querySelector("[aria-label=Seek]").value) > 1);
     await page.getByLabel("Seek").evaluate(() => navigator.mediaSession && 0);
     await page.getByLabel("Seek").focus();

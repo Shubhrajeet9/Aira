@@ -5,14 +5,15 @@ import {
 } from "lucide-react";
 import Flag from "./Flag";
 import { fallbackFor } from "./audio";
+import PhoneHome from "./PhoneHome";
 import "./home.css";
 
-const lead = (song) => (song.catalogArtist || song.artist || "").split(/,| & | feat\.? /i)[0].trim();
+export const lead = (song) => (song.catalogArtist || song.artist || "").split(/,| & | feat\.? /i)[0].trim();
 const key = (name) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 // "Top Weekly Videos Tamil" is a language chart: the language is enough.
 const shortTitle = (title) => title.replace(/^Top Weekly Videos /, "");
 
-function Cover({ song, className }) {
+export function Cover({ song, className }) {
   return (
     <img className={className} src={song.cover || fallbackFor(song.id)} alt="" draggable={false}
       onError={(e) => { const backup = fallbackFor(song.id); if (!e.currentTarget.src.endsWith(backup)) e.currentTarget.src = backup; }} />
@@ -22,7 +23,7 @@ function Cover({ song, className }) {
 // Artist photos from the catalog, remembered on this device.
 const STORE = "artistPhotos";
 let known;
-function usePhotos(names) {
+export function usePhotos(names) {
   known ??= (() => { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch { return {}; } })();
   const [, redraw] = useState(0);
   useEffect(() => {
@@ -137,9 +138,20 @@ function Tile({ title, note, label, art, icon: Icon, tone = "", size = "", open,
   );
 }
 
-export default function Home({
+const small = matchMedia("(max-width: 680px)");
+export default function Home(props) {
+  const [phone, setPhone] = useState(small.matches);
+  useEffect(() => {
+    const change = () => setPhone(small.matches);
+    small.addEventListener("change", change);
+    return () => small.removeEventListener("change", change);
+  }, []);
+  return phone ? <PhoneHome {...props} /> : <WideHome {...props} />;
+}
+
+function WideHome({
   why, songs, personal, shelves, status, recent, liked, following, trendingArtists, current, playing, look, setLook, walkman,
-  heart, play, playAll, show, gallery, onArt, list, setList, rows, go, artist, dial, station,
+  heart, play, playAll, show, gallery, onArt, list, setList, rows, go, artist, station,
 }) {
   const chips = useRef();
   const named = (test) => personal.find((m) => test(m.title));
@@ -199,13 +211,12 @@ export default function Home({
     </div>);
   add(1,
     <div className="tile plum" key="radio">
-      <button className="tile-open" onClick={() => go("Radio")}><Radio className="tile-icon" /><strong>Your radio</strong><small>Your own station</small></button>
+      <button className="tile-open" onClick={() => go("Radio")}><Radio className="tile-icon" /><strong>Your radio</strong><small>Learns from what you play</small></button>
       <button className="tile-play" aria-label="Play your radio" onClick={station}><Play /></button>
-      <label className="explore-dial"><small>Familiar</small>{dial}<small>Explore</small></label>
     </div>);
   add(1, <Tile key="trending" tone="teal" icon={Flame} title="Trending" note="YouTube Music charts" open={() => go("Trending")} />);
   if (releases && releases !== feature) add(2, mix(releases, "New releases", releases.tracks.slice(0, 3).map((s) => s.title).join(", "), { size: "wide" }));
-  for (const m of personal.filter((m) => ![daily, because, discover, feature].includes(m)).slice(0, 4))
+  for (const m of personal.filter((m) => ![daily, because, discover, feature].includes(m)).slice(0, 7))
     add(1, mix(m, m.title, m.title === "On repeat" ? "What you keep playing" : m.tracks.slice(0, 2).map(lead).join(", ")));
   add(1, <Tile key="albums" icon={Disc3} title="Albums" note="As a list or as flags" open={() => go("Albums")} />);
   add(1, <Tile key="local" icon={Folder} title="Local Files" note="Music from this device" open={() => go("Local Files")} />);
@@ -235,7 +246,7 @@ export default function Home({
   );
 }
 
-export function Library({ counts, lists, smart, coverOf, go, create, createSmart, install }) {
+export function Library({ counts, lists, smart, youtube, coverOf, go, create, install }) {
   const songs = (n) => n + (n === 1 ? " song" : " songs");
   return (
     <div className="library">
@@ -248,11 +259,16 @@ export function Library({ counts, lists, smart, coverOf, go, create, createSmart
       <h2>Playlists</h2>
       <div className="library-lists">
         <button onClick={create} aria-label="Create playlist"><i><Plus /></i><span><b>New playlist</b><small>Name it, then add songs</small></span></button>
-        <button onClick={createSmart} aria-label="Create smart playlist"><i><Sparkles /></i><span><b>New smart playlist</b><small>Fills itself from rules you set</small></span></button>
         {Object.entries(smart).map(([name, ids]) => (
           <button key={"smart " + name} title={name} onClick={() => go(name)}>
             {coverOf(ids[0]) ? <img src={coverOf(ids[0])} alt="" /> : <i><Sparkles /></i>}
             <span><b>{name}</b><small>Smart · {songs(ids.length)}</small></span>
+          </button>
+        ))}
+        {Object.entries(youtube).map(([name, ids]) => (
+          <button key={"youtube " + name} title={name} onClick={() => go(name)}>
+            {coverOf(ids[0]) ? <img src={coverOf(ids[0])} alt="" /> : <i><ListMusic /></i>}
+            <span><b>{name}</b><small>From YouTube · {songs(ids.length)}</small></span>
           </button>
         ))}
         {Object.entries(lists).map(([name, ids]) => (

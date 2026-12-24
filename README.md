@@ -1,9 +1,11 @@
 # ARIA
 
 ## What's new
+- **Home on phones** (`PhoneHome.jsx`): short rows instead of the large cover, tiles and chart shortcuts: Quick picks, Made for you, Listen again, artists and new releases. The Walkman opens from the full-screen player.
+- **Microphone in ARIA for Windows** (from 1.1.4, `desktop/voice.cjs`): a small Chrome or Edge window listens, because their speech services don't answer other programs. Test: `node voice/desktop-mic.test.cjs`.
 - **Library tools**: Albums shows albums from your files and YouTube Music together. Every list can be searched, sorted and edited in bulk (**Select**), with Undo. Code: `library.mjs` (the rules), `LibraryTools.jsx`. Tests: `node library.test.mjs`, and `node library.e2e.cjs` with the server running.
-- **Smart playlists** fill themselves from rules: mood or genre, artist, liked, last played, times played, length and source. Moods and genres are YouTube Music's own lists (`moods.py`), fetched again each day.
-- **What ARIA learned** (Radio, or Settings): see, raise, lower, forget or reset what shapes your radio and mixes. Home and the track menu say why a song is suggested.
+- **It learns by itself**: radio, autoplay and the mixes on Home follow what each listener plays, finishes, skips and likes. YouTube Music's own radio for their favourite songs supplies the music and `taste.mjs` ranks it. Everything learned stays on their device; Settings can reset it. Tests: `node taste.test.mjs`.
+- **Sign in with Google** (Settings, in a browser) brings in YouTube likes and playlists (`google.js`). It appears once `GOOGLE_CLIENT_ID` is set on the server: a Web application client from Google Cloud with the YouTube Data API v3 on and ARIA's address as a JavaScript origin. No client secret is needed.
 - **Playback** (Settings; all off at first): even loudness, crossfade and the choice of speakers for Local Files. YouTube's player accepts only a volume, so its songs fade out and in without overlapping. Code: `playback.js`.
 - **Backup and other devices**: save or restore the library as a file (Settings), send the queue to another device (**Send** in Up next), and share a playlist as a link or QR code. Links carry only YouTube Music song ids and the playlist's name. There are no accounts, so nothing syncs by itself.
 - **Music folders** (Local Files; Chrome, Edge and ARIA for Windows from 1.1.3): ARIA follows a folder as songs are added or deleted. It also finds duplicates and corrects song details, in ARIA only: your files are never changed. Code: `folders.js`.
