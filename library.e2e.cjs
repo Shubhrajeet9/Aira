@@ -208,7 +208,7 @@ const tests = {
       assert.equal(r.request().headers().authorization, "Bearer tok");
       const items = kind === "playlists" ? [{ id: "PL1", snippet: { title: "Road" } }, { id: "PL2", snippet: { title: "Cooking" } }]
         : kind === "playlistItems" ? (u.searchParams.get("playlistId") === "PL1" ? [{ contentDetails: { videoId: vid(20) } }, { contentDetails: { videoId: vid(22) } }] : [{ contentDetails: { videoId: vid(21) } }])
-        : u.searchParams.get("myRating") ? [video(20, "Tum Hi Ho", "Arijit Singh - Topic"), video(21, "Pasta in 5 minutes", "Chef", { categoryId: "26" })]
+        : u.searchParams.get("myRating") ? [video(20, "Tum Hi Ho", "Release - Topic", { description: "Provided to YouTube by Super Cassettes Industries Limited\n\nTum Hi Ho · Mithoon · Arijit Singh\n\nAashiqui 2\n\n℗ Super Cassettes" }), video(21, "Pasta in 5 minutes", "Chef", { categoryId: "26" })]
         : u.searchParams.get("id").split(",").map((v) => video(22, "Channa Mereya", "Pritam - Topic")).filter((v) => u.searchParams.get("id").includes(v.id));
       r.fulfill({ json: { items }, headers: { "access-control-allow-origin": "*" } });
     });
@@ -220,8 +220,25 @@ const tests = {
     await p.keyboard.press("Escape");
     await go(p, "Library", "Liked on YouTube");
     assert.deepEqual(await titles(p), ["Tum Hi Ho"], "only music");
+    // They count as the listener's own: in Liked Songs, in Albums, and in the history while playing.
+    const tile = (name) => p.locator(".library .bento").getByRole("button", { name: new RegExp("^" + name) }).innerText();
+    const own = await p.evaluate(() => JSON.parse(localStorage.likes).length);
+    await go(p, "Library");
+    assert.match(await tile("Liked Songs"), new RegExp("\\b" + (own + 1) + " song"));
+    await go(p, "Library", "Albums");
+    await p.getByText("Aashiqui 2").first().waitFor();
+    await go(p, "Library", "Liked Songs");
+    const row = p.locator(".row").filter({ hasText: "Tum Hi Ho" }).first();
+    await row.getByRole("button", { name: "Unlike" }).click();
+    await p.waitForFunction(() => JSON.parse(localStorage.youtubeUnliked).length === 1);
+    assert(!(await titles(p)).includes("Tum Hi Ho"), "taken out of Liked Songs");
+    assert.equal(await p.evaluate(() => JSON.parse(localStorage.likes).length), own, "the listener's own likes are untouched");
     await go(p, "Library", "Road (YouTube)");
     assert.deepEqual(await titles(p), ["Tum Hi Ho", "Channa Mereya"]);
+    await go(p, "Library", "Road (YouTube)");
+    await p.locator(".row .track").first().click();
+    await go(p, "Library", "Recently Played");
+    assert.equal((await titles(p))[0], "Tum Hi Ho", "the song on now is in the history");
     await p.reload();
     await go(p, "Library", "Liked on YouTube");
     await p.getByRole("button", { name: "Settings" }).first().click();

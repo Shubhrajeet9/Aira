@@ -324,7 +324,8 @@ function App() {
     [recentQueries, saveQueries] = saved("recentQueries", []),
     [past, H] = saved("history", []),
     [played, setPlayed] = saved("queuePlayed", 0),
-    [likes, F] = saved("likes", []),
+    [ownLikes, setOwnLikes] = saved("likes", []),
+    [unliked, setUnliked] = saved("youtubeUnliked", []), // liked on YouTube, but not wanted in Liked Songs
     [lists, P] = saved("lists", {}),
     [analog, A] = saved("analog", false),
     [vol, V] = saved("volume", 0.7),
@@ -343,6 +344,16 @@ function App() {
     return [...files.values()].map((a) => (edits[a.id] ? { ...a, ...edits[a.id] } : a));
   }, [imported, folders.songs, gone, edits]);
   const youtube = useYouTube((message) => E(message));
+  // Liked Songs: hearts given in ARIA, then likes from YouTube. ARIA can't change
+  // the YouTube account, so taking one of those out is only noted here.
+  const ytLikes = React.useMemo(() => (youtube.data?.likes || []).filter((a) => !unliked.includes(a.id)), [youtube.data, unliked]);
+  const likes = React.useMemo(() => [...new Set([...ownLikes, ...ytLikes.map((a) => a.id)])], [ownLikes, ytLikes]);
+  function F(change) {
+    const next = typeof change === "function" ? change(likes) : change;
+    const own = new Set(ownLikes), wanted = new Set(next), there = (youtube.data?.likes || []).map((a) => a.id), shown = new Set(ytLikes.map((a) => a.id));
+    setOwnLikes(next.filter((i) => own.has(i) || !shown.has(i)));
+    setUnliked([...new Set([...unliked, ...there])].filter((i) => !wanted.has(i)));
+  }
   const [undo, setUndo] = state(null), [picked, setPicked] = state(null),
     [listText, setListText] = state(""), [allRows, showAllRows] = state(false), [albumOpen, openAlbum] = state(null),
     [moodSongs, setMoodSongs] = state({});
@@ -456,7 +467,11 @@ function App() {
     find = (i) => {
       if (!index) {
         index = new Map();
-        for (const a of all) if (!index.has(a.id)) index.set(a.id, a);
+        for (const a of all) {
+          const was = index.get(a.id);
+          if (!was) index.set(a.id, a);
+          else if (a.album && !was.album) index.set(a.id, { ...was, album: a.album }); // only YouTube's own copy names it
+        }
       }
       return index.get(i);
     },
@@ -544,7 +559,7 @@ function App() {
     return () => clearTimeout(searchDelay.current);
   }, [query, mode]);
   // What this listener likes (taste.mjs). It follows from what they do; there's nothing to set.
-  const me=React.useMemo(()=>profile({likes,plays,taste,youtube:youtube.data,find}),[likes,plays,taste,youtube.data,library,local]);
+  const me=React.useMemo(()=>profile({likes:ownLikes,plays,taste,youtube:youtube.data && {...youtube.data,likes:ytLikes},find}),[ownLikes,plays,taste,youtube.data,ytLikes,library,local]);
   // The radios of their favourite songs, asked for again twice a day.
   const [radios,setRadios]=state([]), asked=useRef(""), oldRadios=useRef(null);
   const seeds=React.useMemo(()=>seedsFor(me,{find,hidden}),[me,hidden]);
@@ -1168,6 +1183,7 @@ function App() {
   }
   // Read-only: they follow the listener's YouTube account.
   const ytLists=React.useMemo(()=>youtube.data ? {"Liked on YouTube":youtube.data.likes.map(a=>a.id),...Object.fromEntries(youtube.data.lists.map(l=>[l.name+" (YouTube)",l.songs.map(a=>a.id)]))} : {},[youtube.data]);
+  const recent=[...new Set(t.id ? [id,...past] : past)]; // the song on now joins the history when the next one starts
   const searchWords=React.useMemo(()=>query ? searchTerm(query).split(/\s+/) : [],[query]);
   let ids = query
     ? all
@@ -1176,7 +1192,7 @@ function App() {
         .map((a) => a.id)
     : lists[page] || ytLists[page] ||
       {
-        "Recently Played": [...new Set(past)],
+        "Recently Played": recent,
         "Liked Songs": likes,
         "Local Files": local.map((a) => a.id),
         Radio: radio(),
@@ -1226,8 +1242,8 @@ function App() {
     );
   }
   // ---- library tools (library.mjs, LibraryTools.jsx, Sheets.jsx) ----
-  const mine = React.useMemo(() => [...new Set([...local.map((a) => a.id), ...likes, ...past, ...Object.values(lists).flat()])]
-    .map(find).filter((a) => a && !a.legacy), [local, likes, past, lists, library, pool]);
+  const mine = React.useMemo(() => [...new Set([...local.map((a) => a.id), ...likes, ...recent, ...Object.values(lists).flat(), ...Object.values(ytLists).flat()])]
+    .map(find).filter((a) => a && !a.legacy), [local, likes, past, t.id, lists, ytLists, library, pool]);
   const smartIds = React.useMemo(() => Object.fromEntries(Object.entries(smart).map(([name, list]) =>
     [name, smartSongs(list, mine, { likes, plays, moods: moodSongs }).map((a) => a.id)])), [smart, mine, likes, plays, moodSongs]);
   if (!query && page in smart) ids = smartIds[page];
@@ -1275,8 +1291,10 @@ function App() {
     });
   }
   function removePicked() {
-    const out = [...picked], left = (list) => list.filter((i) => !picked.has(i));
+    const playingNow = page === "Recently Played" && picked.has(id) && !past.includes(id);
+    const out = [...picked].filter((i) => !playingNow || i !== id), left = (list) => list.filter((i) => !picked.has(i));
     setPicked(new Set());
+    if (!out.length) return E("The song that's on now stays here");
     if (page === "Local Files") return removeLocal(out);
     if (page === "Liked Songs") { const was = likes; F(left(likes)); return undoable("Unliked " + countOf(out.length), () => F(was)); }
     if (page === "Recently Played") { const was = past; H(left(past)); return undoable("Removed " + countOf(out.length) + " from history", () => H(was)); }
@@ -1636,7 +1654,7 @@ function App() {
   const upcoming = queueTab ? [...new Set(queue)].filter(i=>find(i)) : [];
   const matchesQuery = a => a && searchWords.every(w=>[a.title,a.artist,a.catalogArtist,a.album].join(" ").toLowerCase().includes(w));
   const again = query && !col ? [...new Set(past)].filter(i=>matchesQuery(find(i))).slice(0,4) : [];
-  const libraryHits = query && category==="Library" ? [...new Set([...ids,...likes,...past,...Object.values(lists).flat()])].filter(i=>matchesQuery(find(i))) : [];
+  const libraryHits = query && category==="Library" ? [...new Set([...ids,...likes,...past,...Object.values(lists).flat(),...Object.values(ytLists).flat()])].filter(i=>matchesQuery(find(i))) : [];
   const showGroup = name => category==="All" || category===name;
   const artistTracks = found?.top?.kind==="artist" ? online.filter(a=>a.artist?.toLowerCase().split(/, | & /).includes(found.top.name?.toLowerCase())) : [];
   const related = queueTab==="Related" ? station.filter(i=>i!==id && find(i)) : [];
@@ -1649,10 +1667,10 @@ function App() {
           setEdits(prev=>({...prev,...Object.fromEntries(m.songs.map(a=>[a.id,{...prev[a.id],...changes}]))}));M("");setPicked(null);E("Details saved")}}
         reset={m.songs.some(a=>edits[a.id]) && (()=>{setEdits(prev=>Object.fromEntries(Object.entries(prev).filter(([k])=>!m.songs.some(a=>a.id===k))));M("");E("Using the file's own details")})}/>;
       case "backup": return <Backup notify={E} read={readBackup}
-        make={()=>makeBackup({likes,lists,smart,history:past,taste,radioFeedback:hidden,followedArtists:following,plays,edits,catalog:library})}
+        make={()=>makeBackup({likes:ownLikes,lists,smart,history:past,taste,radioFeedback:hidden,followedArtists:following,plays,edits,catalog:library})}
         restore={data=>{
-          const all=mergeBackup({likes,lists,smart,history:past,taste,radioFeedback:hidden,followedArtists:following,plays,edits,catalog:library},data);
-          saveLibrary(all.catalog);F(all.likes);P(all.lists);setSmart(all.smart);H(all.history);T(all.taste);hide(all.radioFeedback);follow(all.followedArtists);setPlays(all.plays);setEdits(all.edits);
+          const all=mergeBackup({likes:ownLikes,lists,smart,history:past,taste,radioFeedback:hidden,followedArtists:following,plays,edits,catalog:library},data);
+          saveLibrary(all.catalog);setOwnLikes(all.likes);P(all.lists);setSmart(all.smart);H(all.history);T(all.taste);hide(all.radioFeedback);follow(all.followedArtists);setPlays(all.plays);setEdits(all.edits);
           go("Library");E("Your backup was added to this library");
         }}/>;
       case "share": return <ShareLink link={m.link} title={m.name} notify={E} note={"Open this link or scan the code to add these "+countOf(m.link.count)+" as a playlist. Opening a newer link later adds only what's new."+(m.link.left ? " "+countOf(m.link.left)+(m.link.left===1?" isn't":" aren't")+" included: links hold up to 100 YouTube Music songs." : "")}/>;
@@ -2001,7 +2019,7 @@ function App() {
                 </div>
               )}
               {!query && page === "Library" ? (
-                <Library counts={{liked:likes.length,recent:new Set(past).size,local:local.length,albums:albumsOf(mine).length}} lists={lists} smart={smartIds}
+                <Library counts={{liked:likes.length,recent:recent.length,local:local.length,albums:albumsOf(mine).length}} lists={lists} smart={smartIds}
                   coverOf={i=>find(i)?.cover} go={go} create={()=>M("New playlist")} youtube={ytLists} install={install}/>
               ) : !query && page === "Trending" ? (
                 <>
@@ -2353,7 +2371,7 @@ function App() {
                 <Background {...wallpaper}/>
                 {!desktop && <VoiceSettings config={voiceConfig} change={changeVoice} />}
                 <h3>Library &amp; playback</h3>
-                <YouTubeAccount {...youtube}/>
+                <YouTubeAccount {...youtube} signOut={()=>{setUnliked([]);youtube.signOut()}}/>
                 <section className="aria-settings">
                   <label className="aria-toggle">
                     <strong>Hide the YouTube player</strong>

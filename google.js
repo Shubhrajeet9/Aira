@@ -53,15 +53,21 @@ const seconds = (text) => {
   const [, h, m, s] = /^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(text || "") || [];
   return Number(h || 0) * 3600 + Number(m || 0) * 60 + Number(s || 0);
 };
+/** YouTube describes the songs that labels send it the same way each time: title · artists, then the album. */
+function released(text) {
+  const [first, names, album] = String(text || "").split(/\n\s*\n/).map((x) => x.trim());
+  if (!/^Provided to YouTube by /.test(first) || !album || /^(℗|Released on:|Auto-generated)/.test(album)) return null;
+  return { album, artist: (names || "").split(" · ").slice(1).join(", ") };
+}
 /** A YouTube video as a song. Anything that isn't music, or is as long as an album, is left out. */
 export function toSong(v) {
   const length = seconds(v.contentDetails?.duration), info = v.snippet || {};
   if (info.categoryId !== "10" || !length || length > 900) return null;
-  const key = "embed:" + v.id;
+  const key = "embed:" + v.id, label = released(info.description);
   return {
     id: key, src: key, audioId: key, video: v.id, embedded: true, title: (info.title || "Unknown title").trim(),
-    artist: (info.channelTitle || "").replace(/ - Topic$/, "").replace(/VEVO$/, "").trim() || "Unknown artist",
-    album: "", duration: length, cover: `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`, quality: "YouTube Music",
+    artist: label?.artist || (info.channelTitle || "").replace(/ - Topic$/, "").replace(/VEVO$/, "").trim() || "Unknown artist",
+    album: label?.album || "", duration: length, cover: `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`, quality: "YouTube Music",
   };
 }
 
