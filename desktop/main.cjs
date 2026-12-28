@@ -124,6 +124,13 @@ ipcMain.handle("aria:listen", (event, langs) => {
     .finally(() => { if (main && !main.isDestroyed() && main.isVisible()) main.focus(); });
 });
 ipcMain.on("aria:listen-stop", (event) => { if (ours(event)) voice.stop(); });
+const google = require("./google.cjs");
+ipcMain.handle("aria:google", async (event, client) => {
+  if (!ours(event)) return { error: "failed" };
+  const answer = await google.signIn({ client: String(client), open: (url) => shell.openExternal(url) });
+  if (answer.token) showMain();
+  return answer;
+});
 ipcMain.on("aria:retry", () => main?.loadURL(home));
 const update = require("./update.cjs")((state) => { if (main && !main.isDestroyed()) main.webContents.send("aria:update", state); }, () => app.quit());
 ipcMain.on("aria:update", (event, ask) => { if (ours(event) && ["state", "check", "start"].includes(ask)) update[ask](); });

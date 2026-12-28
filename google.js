@@ -30,6 +30,13 @@ const permit = (client) => new Promise((ok, no) => {
   }).requestAccessToken();
 });
 
+// ARIA for Windows signs in through the listener's own browser (desktop/google.cjs).
+const inBrowser = async (client) => {
+  const { token, error } = await window.ariaDesktop.google(client);
+  if (token) return token;
+  throw new Error({ busy: "ARIA couldn't start the sign-in. Close other ARIA windows and try again.", browser: "ARIA couldn't open your browser." }[error] || "");
+};
+
 async function ask(path, params, token) {
   const r = await fetch(API + path + "?" + new URLSearchParams(params), { headers: { Authorization: "Bearer " + token } });
   if (r.ok) return r.json();
@@ -91,7 +98,7 @@ export async function collect(token) {
   };
 }
 
-/** `available` is false until this ARIA has a Google client id, and in ARIA for Windows, where Google refuses to sign in. */
+/** `available` is false until this ARIA has a Google client id, and in ARIA for Windows before 1.1.6. */
 export function useYouTube(notify) {
   const [data, setData] = useState(null), [client, setClient] = useState(""), [busy, setBusy] = useState(false), [prepared, setPrepared] = useState(false);
   const token = useRef("");
@@ -101,15 +108,17 @@ export function useYouTube(notify) {
       if (Date.now() - saved.at < KEEP) return setData(saved);
       return del("youtube").then(() => notify("Sign in with Google again to refresh your YouTube likes and playlists."));
     }).catch(() => {});
-    if (!window.ariaDesktop) fetch("/api/google").then((r) => (r.ok ? r.json() : null)).then((x) => setClient(x?.client || "")).catch(() => {});
+    if (!window.ariaDesktop || window.ariaDesktop.google) fetch("/api/google").then((r) => (r.ok ? r.json() : null)).then((x) => setClient(x?.client || "")).catch(() => {});
   }, []);
   // Google's window only opens straight from a tap, so its code has to be ready before it.
-  const prepare = () => script().then(() => setPrepared(true), (e) => notify(e.message));
+  const prepare = () => window.ariaDesktop ? setPrepared(true) : script().then(() => setPrepared(true), (e) => notify(e.message));
   async function signIn() {
     try {
-      const allowed = permit(client);
-      setBusy(true);
+      const allowed = window.ariaDesktop ? inBrowser(client) : permit(client);
+      if (window.ariaDesktop) notify("Continue in your browser");
+      setBusy(window.ariaDesktop ? "browser" : true);
       token.current = await allowed;
+      setBusy(true);
       const found = await collect(token.current);
       await set("youtube", found).catch(() => {});
       setData(found);
@@ -120,7 +129,8 @@ export function useYouTube(notify) {
     } finally { setBusy(false); }
   }
   async function signOut() {
-    if (token.current) window.google?.accounts.oauth2.revoke(token.current, () => {});
+    if (token.current && window.ariaDesktop) fetch("https://oauth2.googleapis.com/revoke?token=" + encodeURIComponent(token.current), { method: "POST", mode: "no-cors" }).catch(() => {});
+    else if (token.current) window.google?.accounts.oauth2.revoke(token.current, () => {});
     token.current = "";
     setData(null);
     await del("youtube").catch(() => {});

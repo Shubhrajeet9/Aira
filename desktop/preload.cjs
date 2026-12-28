@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld("ariaDesktop", {
   folders: () => ipcRenderer.send("aria:folders"), // open the music folders again after a restart
   listen: (langs) => ipcRenderer.invoke("aria:listen", langs), // one spoken request (voice.cjs)
   stopListening: () => ipcRenderer.send("aria:listen-stop"),
+  google: (client) => ipcRenderer.invoke("aria:google", client), // sign in with the browser (google.cjs)
   open: () => ipcRenderer.send("aria:open"),
   resize: (phase) => ipcRenderer.send("aria:resize", phase),
   retry: () => ipcRenderer.send("aria:retry"),

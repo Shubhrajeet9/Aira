@@ -21,7 +21,7 @@ export default function YouTubeAccount({ data, busy, prepared, prepare, signIn, 
         ? `${count(data.likes.length, "liked song")} and ${count(data.lists.length, "playlist")}, brought in on ${new Date(data.at).toLocaleDateString()}. They shape your radio and mixes, and are in your Library.`
         : "Sign in to bring in your YouTube likes and playlists. ARIA starts from your taste and keeps learning as you listen."}</p>
       <div className="tool-row">
-        {available && <button className="google-button" disabled={busy || !prepared} onClick={signIn}><G />{busy ? "Bringing in your music…" : data ? "Update from YouTube" : "Sign in with Google"}</button>}
+        {available && <button className="google-button" disabled={(busy && !window.ariaDesktop) || !prepared} onClick={signIn}><G />{busy === "browser" ? "Continue in your browser…" : busy ? "Bringing in your music…" : data ? "Update from YouTube" : "Sign in with Google"}</button>}
         {data && <button className="pill" onClick={signOut}>Remove from ARIA</button>}
       </div>
       <p><small>It stays on this device and is deleted after 30 days unless you update it. ARIA can't see your listening history or change your account. <a href="/privacy.html" target="_blank" rel="noreferrer">Privacy</a> · <a href="https://myaccount.google.com/permissions" target="_blank" rel="noreferrer">Google permissions</a></small></p>
