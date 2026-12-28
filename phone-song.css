@@ -1,0 +1,66 @@
+/* What a song's radio plays: a row of choices, on every screen */
+.mix-choices {display:flex;gap:9px;overflow-x:auto;scrollbar-width:none;padding:2px 0;margin:4px 0 12px;transition:opacity .15s;flex:none}
+.mix-choices::-webkit-scrollbar {display:none}
+.mix-choices[aria-busy=true] {opacity:.55}
+.mix-choices button {flex:none;height:38px;padding:0 15px;border-radius:10px;background:#ffffff17;color:#fff;font-size:14px;font-weight:600;white-space:nowrap}
+.mix-choices button:hover {background:#ffffff26}
+.mix-choices button[aria-pressed=true] {background:#fff;color:#141014}
+.mix-choices .mix-more {display:none}
+@media(hover:hover) and (pointer:fine) {
+ .mix-choices .mix-more,.mix-choices .mix-more:hover {display:grid;place-items:center;position:sticky;right:0;width:38px;padding:0;background:#3a333c;box-shadow:-10px 0 14px -2px #1a1419}
+ .mix-more svg {width:18px;height:18px}
+}
+
+/* The song page on phones */
+.artwork-only main:has(>.phone-song) {position:relative;z-index:1}
+.phone-song {height:100%;overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:none;background:linear-gradient(#0a0b0f00,#0f0c10d9 48dvh)}
+.phone-song::-webkit-scrollbar {display:none}
+.phone-hero {position:relative;height:min(46dvh,108vw);overflow:hidden}
+.phone-hero>img {width:100%;height:100%;object-fit:cover;display:block;-webkit-mask:linear-gradient(#000 62%,#0000);mask:linear-gradient(#000 62%,#0000)}
+.phone-hero[data-look=Flags]>:first-child {-webkit-mask:linear-gradient(#000 62%,#0000 96%);mask:linear-gradient(#000 62%,#0000 96%)}
+.phone-top {position:absolute;inset:0 0 auto;display:flex;justify-content:space-between;align-items:center;padding:calc(12px + env(safe-area-inset-top)) 14px 30px;background:linear-gradient(#0009,#0000)}
+.phone-top>button {width:44px;height:44px;flex:none;justify-content:center;border-radius:50%;color:#fff;background:none}
+.phone-top>button svg {width:27px;height:27px}
+.phone-title {position:absolute;inset:auto 24px 8px;display:flex;align-items:center;gap:14px}
+.phone-title>div {min-width:0;flex:1}
+.phone-title strong,.phone-title small {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-shadow:0 1px 14px #000b}
+.phone-title strong {font-size:27px;line-height:1.25;letter-spacing:-.03em}
+.phone-title small {font-size:16px;color:#ded9e0}
+.phone-title button {width:44px;height:44px;flex:none;justify-content:center}
+.phone-title button svg {width:26px;height:26px}
+.phone-controls {padding:14px 24px 16px;display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.phone-controls .seek {position:relative;inset:auto;width:100%;height:auto;margin:0;gap:12px;font-size:13px;color:#d9d4dc}
+.phone-controls .controls {display:flex;justify-content:space-between;align-items:center;gap:0}
+.phone-controls .controls button {min-width:44px;min-height:44px;justify-content:center}
+.phone-controls .controls svg {width:27px;height:27px}
+.phone-controls .controls .play {width:78px;height:78px;border-radius:50%}
+.phone-controls .controls .play svg {width:33px;height:33px}
+.phone-extras {display:flex;gap:9px}
+.phone-extras button {flex:1;min-width:0;height:40px;justify-content:center;gap:7px;border-radius:20px;background:#ffffff14;color:#fff;font-size:13px;font-weight:600}
+.phone-extras svg {width:16px;height:16px}
+.phone-next {display:block;height:auto!important;overflow:visible!important;padding:24px 18px calc(28px + env(safe-area-inset-bottom))!important;border-radius:26px 26px 0 0;background:#ffffff0b;position:relative}
+.phone-next::before {content:"";position:absolute;top:9px;left:50%;width:38px;height:4px;margin-left:-19px;border-radius:4px;background:#ffffff45}
+.phone-mix {display:flex;align-items:center;gap:12px;margin-bottom:8px}
+.phone-mix h2 {flex:1;min-width:0;margin:0;font-size:20px;letter-spacing:-.02em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.phone-mix button {width:44px;height:44px;flex:none;justify-content:center}
+.phone-next .mix-choices {margin:0 -18px 10px;padding:2px 18px}
+.phone-now {display:flex;align-items:center;gap:12px;padding:8px 0}
+.phone-now>span {position:relative;flex:none;width:50px;height:50px;border-radius:9px;overflow:hidden}
+.phone-now img {width:100%;height:100%;object-fit:cover;opacity:.55}
+.phone-now>div {min-width:0}
+.phone-now strong,.phone-now small {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.phone-now strong {font-size:15px}
+.phone-now small {font-size:13px;color:var(--dim)}
+.bars {position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:3px}
+.bars b {width:3px;height:17px;border-radius:2px;background:#fff;transform-origin:bottom;animation:bars .9s ease-in-out infinite alternate}
+.bars b:nth-child(2) {animation-delay:-.4s}
+.bars b:nth-child(3) {animation-delay:-.7s}
+.bars.still b {animation-play-state:paused}
+@keyframes bars {from {transform:scaleY(.3)} to {transform:scaleY(1)}}
+@media(prefers-reduced-motion:reduce) {.bars b {animation:none}}
+.phone-next .queue-hint {display:none}
+/* On its side: artwork on the left, everything else scrolls on the right */
+@media(max-height:520px) and (orientation:landscape) {
+ .phone-song {padding-left:44vw}
+ .phone-hero {position:fixed;inset:0 auto 0 0;width:44vw;height:100dvh}
+}

@@ -40,6 +40,7 @@ async function open(browser, storage = {}) {
   page.on("pageerror", (e) => errors.push(e.message));
   await page.addInitScript(fakes);
   await page.route("**/api/home", (r) => r.fulfill({ json: [{ title: "Music", tracks: songs }] }));
+  await page.route("**/api/youtube/mix/**", (r) => r.fulfill({ json: { tracks: songs, mixes: [] } }));
   await page.route("**/api/youtube/radio/**", (r) => r.fulfill({ json: songs }));
   await page.goto(origin);
   await page.evaluate((s) => Object.entries(s).forEach(([k, v]) => (localStorage[k] = v)), storage);

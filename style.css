@@ -1130,7 +1130,7 @@ main:has(.gallery) {
 }
 .artwork-only > footer,
 .artwork-only header,
-.artwork-only .toast {
+.artwork-only:not(:has(.phone-song)) .toast {
   display: none;
 }
 .artwork-only section,

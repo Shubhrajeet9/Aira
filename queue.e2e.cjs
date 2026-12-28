@@ -18,7 +18,7 @@ async function open(browser, options) {
   return page;
 }
 const titles = (page) => page.locator(".queue-item .track span").evaluateAll((all) => all.map((e) => e.firstChild.textContent));
-const nowPlaying = (page) => page.locator(".record-meta strong").innerText();
+const nowPlaying = (page) => page.locator(".record-meta strong, .phone-title strong").innerText();
 const centre = async (locator) => { const b = await locator.boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2, b]; };
 async function check(page, name, input) {
   const song = await nowPlaying(page), item = (i) => page.locator(".queue-item").nth(i);
@@ -57,7 +57,7 @@ async function check(page, name, input) {
   console.log(`ok   ${name}: swipe either way removes, short swipe doesn't, undo restores`);
   assert.equal(await nowPlaying(page), song, "dragging must not play a song");
   await item(1).locator(".track").click();
-  await page.waitForFunction((t) => document.querySelector(".record-meta strong").innerText === t, was[1]);
+  await page.waitForFunction((t) => document.querySelector(".record-meta strong, .phone-title strong").innerText === t, was[1]);
   console.log(`ok   ${name}: a plain click still plays the song`);
   assert.deepEqual(page.errors, []);
 }
@@ -111,6 +111,7 @@ async function touch() {
       await send("touchEnd");
       await page.waitForTimeout(250);
     };
+    await page.locator(".phone-song").evaluate((e) => e.scrollTo(0, 430)); // down to the list
     await check(page, "phone", { handle: ".grip", drag });
     await page.locator(".queue-item").nth(9).waitFor(); // the new song's radio
     await page.waitForTimeout(1200);

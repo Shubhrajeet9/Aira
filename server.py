@@ -151,8 +151,10 @@ def words(text):
 if os.environ.get('ARIA_CATALOG', 'youtube').lower() != 'audius':
     from ytcatalog import router as youtube_router
     from moods import router as moods_router
+    from mixes import router as mixes_router
     app.include_router(youtube_router)
     app.include_router(moods_router)
+    app.include_router(mixes_router)
 from online import router as online_router
 app.include_router(online_router)
 

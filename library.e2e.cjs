@@ -155,6 +155,7 @@ const tests = {
     const radio = (v) => Array.from({ length: 30 }, (_, i) => yt(`r${v}${i}`, `Radio ${v} ${i}`, i % 3 ? "Artist " + v + (i % 7) : "Sia", { related: true, radioMatch: true }));
     const asked = [];
     const p = await open(browser, { seed: library });
+    await p.route("**/api/youtube/mix/**", (r) => { const v = r.request().url().split("/").pop(); r.fulfill({ json: { tracks: radio(v.slice(1, 2)), mixes: [] } }); });
     await p.route("**/api/youtube/radio/**", (r) => { const v = r.request().url().split("/").pop(); asked.push(v); r.fulfill({ json: radio(v.slice(1, 2)) }); });
     await p.route("**/iframe_api", (r) => r.fulfill({ contentType: "text/javascript", body: `
       window.YT = { Player: class {

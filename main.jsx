@@ -22,6 +22,8 @@ import Lyrics from "./lyrics";
 import "./utilities.css";
 
 import QueueList from "./QueueList";
+import PhoneSong, { MixChoices } from "./PhoneSong";
+import "./phone-song.css";
 import { MotionConfig } from "motion/react";
 import { albumsOf, duplicatesOf, listLink, makeBackup, matching, mergeBackup, moodsIn, queueLink, readBackup, readLink, reasonsFor, smartSongs, sorted, sortedAlbums } from "./library.mjs";
 import { AlbumPage, Albums, Duplicates, EditDetails, PickBar, SongTools } from "./LibraryTools";
@@ -599,20 +601,65 @@ function App() {
   }),[t.id,suggestions,local,past,me,dial,hidden,recentQueries]);
   const station=ranked.map(x=>x.a.id).filter(i=>!omitted.includes(i));
   const queue=auto ? [...manual,...station.filter(i=>!manual.includes(i))] : manual;
+  const [songLook,setSongLook]=saved("songLook","Cards"); // the song page on phones
   const waiting=useRef(false), sameRadio=useRef(0);
+  // The song whose radio this is, and the kind of mix picked for it (mixes.py).
+  const [mix,setMix]=state({video:"",title:"",names:[],base:[],on:"All",busy:false}), mixAsk=useRef(null), [reseed,setReseed]=state(0);
+  const mixSongs=(video,name,signal)=>fetch("/api/youtube/mix/"+encodeURIComponent(video)+(name?"?name="+encodeURIComponent(name):""),{signal})
+    .then(r=>{if(!r.ok)throw Error("mix");return r.json()}).then(r=>({tracks:r.tracks||[],mixes:r.mixes||[]}));
+  // Familiar: what they already like or played by the artists in this radio.
+  const familiar=React.useMemo(()=>{
+    if(!mix.base.length)return [];
+    const around=new Set([mix.artist,...mix.base.map(artistKey)]);
+    const own=[...new Set([...likes,...past])].map(find).filter(a=>a?.src && a.embedded && around.has(artistKey(a)));
+    const known=mix.base.filter(a=>(me.artists.get(artistKey(a))||0)>0);
+    return [...new Map([...own.slice(0,25),...known].map(a=>[a.id,a])).values()].filter(a=>a.video!==mix.video).map(a=>({...a,related:true,radioMatch:true}));
+  },[mix.base,likes,past,me]);
+  const mixNames=t.embedded && auto && mix.names.length ? ["All",...(familiar.length>=5 || mix.on==="Familiar"?["Familiar"]:[]),...mix.names] : [];
+  async function pickMix(name) {
+    if(name===mix.on)return;
+    mixAsk.current?.abort();
+    const ask=mixAsk.current=new AbortController(), was=mix.on;
+    setMix(m=>({...m,on:name,busy:true}));
+    try {
+      const songs=name==="All" ? mix.base : name==="Familiar" ? familiar : (await mixSongs(mix.video,name,ask.signal)).tracks;
+      if(ask.signal.aborted)return;
+      if(!songs.length)throw Error("empty");
+      keep(songs);omit([]);
+      suggest(songs.map(a=>({...a,after:mix.title})));
+      setMix(m=>({...m,busy:false}));
+      if(manual.length)E((name==="All"?mix.title:name)+" mix plays after your "+countOf(manual.length));
+    } catch {
+      if(ask.signal.aborted)return;
+      setMix(m=>({...m,on:was,busy:false}));
+      E("Couldn't load that mix. Try again.");
+    }
+  }
+  function startRadio(song) {
+    setAuto(true);omit([]);M("");
+    if(song.id!==id)return play(song.id,[],song,true);
+    Q([]);sameRadio.current=0;setReseed(n=>n+1);
+    if(phone)XF(true);else setQueueTab("Up next");
+  }
   useEffect(()=>{
     // One radio goes on from song to song, as on YouTube Music. It is extended
     // from the song that's playing when it runs low.
     const goingOn=sameRadio.current===id && t.embedded && suggestions.length>0;
     waiting.current=false;
-    if(!goingOn){suggest([]);omit([])}
+    if(!goingOn){
+      suggest([]);omit([]);mixAsk.current?.abort();
+      setMix({video:t.video,title:(t.catalogTitle||t.title||"").replace(/\s*[([].*$/,"")||t.title,artist:artistKey(t),names:[],base:[],on:"All",busy:false});
+    }
     if(!t.audioId){setRadioStatus("");return}
     if(goingOn && station.length>=12)return;
     const abort=new AbortController();
     if(!goingOn)setRadioStatus("Finding similar tracks…");
     const params=new URLSearchParams({artist:performer(t),region:t.region||"",video:t.video||"",title:t.title,seconds:Math.round(t.duration||0)});
     const candidates=t.embedded
-      ? fetch("/api/youtube/radio/"+encodeURIComponent(t.video),{signal:abort.signal}).then(r=>r.json())
+      ? mixSongs(t.video,goingOn && !["All","Familiar"].includes(mix.on) ? mix.on : "",abort.signal).then(r=>{
+          if(!goingOn && !abort.signal.aborted)setMix(m=>({...m,names:r.mixes,base:r.tracks}));
+          return r.tracks;
+        })
       : audioTracks("",t.audioId,abort.signal,null,params);
     candidates
       .then(songs=>{
@@ -622,7 +669,7 @@ function App() {
         suggest(prev=>goingOn ? [...prev,...found.filter(a=>!prev.some(b=>b.id===a.id))] : found);
       }).catch(()=>{if(!abort.signal.aborted)setRadioStatus("Radio unavailable. Your queue is still playable.")});
     return ()=>abort.abort();
-  },[t.audioId,t.video]);
+  },[t.audioId,t.video,reseed]);
   useEffect(()=>{
     if(waiting.current && auto && station.length && (player.audio.ended || player.video)){
       waiting.current=false;next();
@@ -778,7 +825,7 @@ function App() {
       keep([a]);
       remember([a]);
     }
-    if (openQueue && !full && !queueTab) setQueueTab("Up next");
+    if (openQueue && !full && !queueTab) phone ? XF(true) : setQueueTab("Up next");
     // ARIA's own artwork view stays in front; the YouTube player is off-screen
     // or a small card (see playerCard).
     showVideo(false);showMini(!!a.embedded);askTap(false);videoNotice("");
@@ -1121,7 +1168,12 @@ function App() {
     omit((prev) => prev.filter((i) => i !== key));
     if (at >= 0) Q((prev) => [...prev.slice(0, at), key, ...prev.slice(at).filter((i) => i !== key)]);
   }
-  const queueSong = (a) => (
+  const queueSong = (a) => phone ? (
+    <button className="track" onClick={() => play(a.id, manual.filter((x) => x !== a.id), a)}>
+      <img src={a.cover || fallbackFor(a.id)} draggable={false} onError={(e) => retryArtwork(e.currentTarget, a)} />
+      <span>{a.title}<small>{a.explicit ? "🅴 " : ""}{a.artist}{a.duration ? " • "+fmt(a.duration) : ""}</small></span>
+    </button>
+  ) : (
     <>
       <button className="track" onClick={() => play(a.id, manual.filter((x) => x !== a.id), a)}>
         <img src={a.cover || fallbackFor(a.id)} draggable={false} onError={(e) => retryArtwork(e.currentTarget, a)} />
@@ -1677,7 +1729,9 @@ function App() {
               close={() => queueTab ? setQueueTab("Up next") : showLyrics(false)}
             />
   );
-  const upcoming = queueTab ? [...new Set(queue)].filter(i=>find(i)) : [];
+  const upcoming = queueTab || (full && phone) ? [...new Set(queue)].filter(i=>find(i)) : [];
+  const mixTitle = mix.title && t.embedded && auto ? mix.title+" mix" : "Up next";
+  const mixBar = mixNames.length>0 && <MixChoices names={mixNames} on={mix.on} busy={mix.busy} pick={pickMix}/>;
   const matchesQuery = a => a && searchWords.every(w=>[a.title,a.artist,a.catalogArtist,a.album].join(" ").toLowerCase().includes(w));
   const again = query && !col ? [...new Set(past)].filter(i=>matchesQuery(find(i))).slice(0,4) : [];
   const libraryHits = query && category==="Library" ? [...new Set([...ids,...likes,...past,...Object.values(lists).flat(),...Object.values(ytLists).flat()])].filter(i=>matchesQuery(find(i))) : [];
@@ -1848,10 +1902,11 @@ function App() {
                     {related.length ? rows(related,false,true) : <p>No related tracks available yet.</p>}
                   </> : <>
                     <div className="queue-label">
-                      <div><small>Coming up</small><h3>{upcoming.length} {upcoming.length===1?"track":"tracks"}</h3></div>
+                      <div><small>{mixBar ? "Coming up · "+countOf(upcoming.length) : "Coming up"}</small><h3>{mixBar ? mixTitle : upcoming.length+(upcoming.length===1?" track":" tracks")}</h3></div>
                       {(t.id || upcoming.length>0) ? <button className="save-queue" onClick={()=>M("Save queue")}><Plus/>Save queue</button>:null}
                       {t.id ? <button className="save-queue" title="Continue on another device" onClick={()=>M({sheet:"handoff",title:"Continue on another device",link:queueLink(site,t,player.currentTime,queue.map(find))})}><Send/>Send</button>:null}
                     </div>
+                    {mixBar}
                     <button className="auto-switch" aria-pressed={auto} onClick={()=>{
                         
                         setAuto(!auto);
@@ -1862,7 +1917,7 @@ function App() {
                     {!upcoming.length && <p>{auto && t.id ? radioStatus || "No similar streams available. Add songs from the track menu." : "Add songs from the track menu to build your queue."}</p>}
                     <QueueList songs={upcoming.map(find)} renderSong={queueSong}
                       onMove={moveInQueue} onRemove={removeFromQueue} onRestore={restoreToQueue}/>
-                    <button className="station-action" onClick={()=>{setAuto(true);omit([])}}><Radio/>Start radio</button>
+                    <button className="station-action" onClick={()=>startRadio(t)}><Radio/>Start radio</button>
                   </>}
                   </div>}
               </section>
@@ -1877,6 +1932,17 @@ function App() {
             </div>
             {walkmanDeck(expandArtwork)}
             </>
+          ) : full && phone ? (
+            <PhoneSong song={t} art={visibleArt} retry={retryArtwork} look={songLook} setLook={setSongLook} close={leaveArtwork} options={()=>M(t)}
+              heart={t.id ? heart(id) : null} progress={progress} controls={controls} playing={playing}
+              lyrics={()=>{leaveArtwork();showFor(t,true)}} chords={()=>{leaveArtwork();showFor(t,"guitar")}} walkman={()=>{leaveArtwork();walkman()}}
+              title={mixTitle} choices={mixBar} save={()=>M("Save queue")}>
+              {!upcoming.length && <p>{auto && t.id ? radioStatus || "No similar songs found. Add songs from the song menu." : "Add songs from the song menu, or turn on Autoplay."}</p>}
+              <QueueList songs={upcoming.map(find)} renderSong={queueSong} onMove={moveInQueue} onRemove={removeFromQueue} onRestore={restoreToQueue}/>
+              <button className="auto-switch" aria-pressed={auto} onClick={()=>setAuto(!auto)}>
+                <span>Autoplay<small>Continue with similar songs</small></span><i/>
+              </button>
+            </PhoneSong>
           ) : full ? (
             <div className="art-stage">
               <div className="full-top">
@@ -1913,12 +1979,6 @@ function App() {
                 </div>
                 {progress}
                 {controls}
-                {phone && <div className="full-more">
-                  <button onClick={()=>{leaveArtwork();showLyrics(false);A(false);setQueueTab("Up next")}}><ListMusic/>Up next</button>
-                  <button onClick={()=>{leaveArtwork();showFor(t,true)}}><MicVocal/>Lyrics</button>
-                  <button onClick={()=>{leaveArtwork();showFor(t,"guitar")}}><Guitar/>Chords</button>
-                  <button onClick={()=>{leaveArtwork();walkman()}}><RadioReceiver/>Walkman</button>
-                </div>}
               </div>
             </div>
           ) : home && !coverHome ? (
@@ -2500,7 +2560,7 @@ function App() {
                 like={()=>{remember([modal]);F(prev=>prev.includes(modal.id) ? prev.filter(i=>i!==modal.id) : [modal.id,...prev])}}
                 playNext={()=>{remember([modal]);Q([modal.id,...manual.filter(i=>i!==modal.id)]);M("");E(modal.title+" plays next")}}
                 addToQueue={()=>{remember([modal]);Q([...manual.filter(i=>i!==modal.id),modal.id]);M("");E("Added "+modal.title+" to the queue")}}
-                startRadio={()=>{setAuto(true);omit([]);M("");if(modal.id!==id)play(modal.id,[],modal,true);else setQueueTab("Up next")}}
+                startRadio={()=>startRadio(modal)}
                 showArtist={()=>showResults(performer(modal))} edit={modal.file && (()=>editSongs([modal]))}
                 toggleIn={name=>{remember([modal]);P(prev=>({...prev,[name]:prev[name].includes(modal.id) ? prev[name].filter(i=>i!==modal.id) : [...prev[name],modal.id]}))}}
                 newList={()=>{remember([modal]);M({sheet:"name",title:"New playlist",songs:[modal.id]})}}

@@ -24,6 +24,7 @@ async function open(browser, stored = {}) {
   page.on("pageerror", (e) => errors.push(e.message));
   await page.addInitScript(fakes);
   await page.route("**/api/home", (r) => r.fulfill({ json: [{ title: "Music", tracks: songs }] }));
+  await page.route("**/api/youtube/mix/**", (r) => r.fulfill({ json: { tracks: songs, mixes: [] } }));
   await page.route("**/api/youtube/radio/**", (r) => r.fulfill({ json: songs }));
   await page.route("**/api/lyrics?*", (r) => r.fulfill({ json: { synced: Array.from({ length: 60 }, (_, i) => ({ t: i * 3, text: "Line at " + i * 3 })) } }));
   await page.goto(origin);

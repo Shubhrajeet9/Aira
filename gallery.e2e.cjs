@@ -65,14 +65,29 @@ async function bar(name) {
     await page.locator(".search input").press("Enter");
     await page.locator("main .row .track").first().click();
     await page.locator(".queue-body .row").nth(5).waitFor();
+    if (name === "phone") {
+      // Phones: one page with the artwork, controls and the mix that follows.
+      const song = page.locator(".phone-song"), kinds = page.locator(".mix-choices");
+      await page.getByLabel("Close song").click();
+      await song.waitFor({ state: "detached" });
+      await page.locator("footer .track").first().click();
+      await song.locator(".controls").waitFor();
+      const before = await page.locator(".queue-item .track").allInnerTexts();
+      await kinds.getByRole("button", { name: "Popular", exact: true }).click();
+      await page.waitForFunction((was) => { const now = [...document.querySelectorAll(".queue-item .track")].map((x) => x.innerText); return now.length > 4 && now.join() !== was; }, before.join());
+      assert.equal(await kinds.locator("[aria-pressed=true]").innerText(), "Popular");
+      await page.getByRole("button", { name: "Lyrics", exact: true }).click();
+      await song.waitFor({ state: "detached" });
+      await page.locator("footer .track").first().click();
+      await song.waitFor();
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}-bar.png` });
+      console.log(`ok   ${name}: the song page shows the song, its controls and the mix, and changes the mix`);
+      assert.deepEqual(errors, []);
+      return;
+    }
     const songBar = page.locator("footer .track").first(), list = page.locator(".listening .queue-body .row").first();
     const opens = async (from) => {
       await songBar.click();
-      if (name === "phone") { // full screen first; Up next is one tap further
-        await page.locator(".full-player").waitFor();
-        await page.locator(".full-more").getByRole("button", { name: "Up next", exact: true }).click();
-        await page.waitForFunction(() => !document.fullscreenElement);
-      }
       await list.waitFor();
       await page.locator(".record-view").waitFor();
       assert.equal(await page.evaluate(() => !!document.fullscreenElement), false, from + ": not full screen");
@@ -81,8 +96,7 @@ async function bar(name) {
     await page.getByRole("button", { name: "Close", exact: true }).click();
     await list.waitFor({ state: "detached" });
     await opens("search");
-    // Phones keep Lyrics in the song view; larger screens also have it in the song bar.
-    await page.locator(name === "phone" ? ".listen-nav" : "footer").getByRole("button", { name: "Lyrics", exact: true }).click();
+    await page.locator("footer").getByRole("button", { name: "Lyrics", exact: true }).click();
     await list.waitFor({ state: "detached" });
     await opens("lyrics");
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}-bar.png` });
